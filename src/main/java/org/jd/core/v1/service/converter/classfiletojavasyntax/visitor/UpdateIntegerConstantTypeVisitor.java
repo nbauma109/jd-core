@@ -454,46 +454,43 @@ public class UpdateIntegerConstantTypeVisitor extends AbstractJavaSyntaxVisitor 
                         return new BooleanExpression(lineNumber, value != 0);
                     case FLAG_CHAR:
                         switch (value) {
-//                            case Character.MIN_VALUE:
-//                                return new FieldReferenceExpression(lineNumber, TYPE_CHAR, TYPE_CHARACTER_REFERENCE, StringConstants.JAVA_LANG_CHARACTER, StringConstants.MIN_VALUE, "C");
-                            case Character.MAX_VALUE:
+                            case Character.MAX_VALUE -> {
                                 return new FieldReferenceExpression(lineNumber, TYPE_CHAR, TYPE_CHARACTER_REFERENCE, StringConstants.JAVA_LANG_CHARACTER, StringConstants.MAX_VALUE, "C");
-                            default:
-                                setType(type, primitiveType, ice, icePrimitiveType);
-                                break;
+                            }
+                            default -> setType(type, primitiveType, ice, icePrimitiveType);
                         }
                         break;
                     case FLAG_BYTE:
                         switch (value) {
-                            case Byte.MIN_VALUE:
+                            case Byte.MIN_VALUE -> {
                                 return new FieldReferenceExpression(lineNumber, TYPE_BYTE, TYPE_BYTE_REFERENCE, StringConstants.JAVA_LANG_BYTE, StringConstants.MIN_VALUE, "B");
-                            case Byte.MAX_VALUE:
+                            }
+                            case Byte.MAX_VALUE -> {
                                 return new FieldReferenceExpression(lineNumber, TYPE_BYTE, TYPE_BYTE_REFERENCE, StringConstants.JAVA_LANG_BYTE, StringConstants.MAX_VALUE, "B");
-                            default:
-                                setType(type, primitiveType, ice, icePrimitiveType);
-                                break;
+                            }
+                            default -> setType(type, primitiveType, ice, icePrimitiveType);
                         }
                         break;
                     case FLAG_SHORT:
                         switch (value) {
-                            case Short.MIN_VALUE:
+                            case Short.MIN_VALUE -> {
                                 return new FieldReferenceExpression(lineNumber, TYPE_SHORT, TYPE_SHORT_REFERENCE, StringConstants.JAVA_LANG_SHORT, StringConstants.MIN_VALUE, "S");
-                            case Short.MAX_VALUE:
+                            }
+                            case Short.MAX_VALUE -> {
                                 return new FieldReferenceExpression(lineNumber, TYPE_SHORT, TYPE_SHORT_REFERENCE, StringConstants.JAVA_LANG_SHORT, StringConstants.MAX_VALUE, "S");
-                            default:
-                                setType(type, primitiveType, ice, icePrimitiveType);
-                                break;
+                            }
+                            default -> setType(type, primitiveType, ice, icePrimitiveType);
                         }
                         break;
                     case FLAG_INT:
                         switch (value) {
-                            case Integer.MIN_VALUE:
+                            case Integer.MIN_VALUE -> {
                                 return new FieldReferenceExpression(lineNumber, TYPE_INT, TYPE_INTEGER_REFERENCE, StringConstants.JAVA_LANG_INTEGER, StringConstants.MIN_VALUE, "I");
-                            case Integer.MAX_VALUE:
+                            }
+                            case Integer.MAX_VALUE -> {
                                 return new FieldReferenceExpression(lineNumber, TYPE_INT, TYPE_INTEGER_REFERENCE, StringConstants.JAVA_LANG_INTEGER, StringConstants.MAX_VALUE, "I");
-                            default:
-                                setType(type, primitiveType, ice, icePrimitiveType);
-                                break;
+                            }
+                            default -> setType(type, primitiveType, ice, icePrimitiveType);
                         }
                         break;
                     case FLAG_LONG:

@@ -15,7 +15,8 @@ import static org.junit.Assert.assertSame;
 public class LoopVariableFrameCoverageTest {
     @Test
     public void testStopsAtParentWithoutStatements() {
-        PrimitiveLocalVariable variable = new PrimitiveLocalVariable(1, 0, PrimitiveType.TYPE_INT, "index");
+        PrimitiveLocalVariable variable = new PrimitiveLocalVariable(1, 5, PrimitiveType.TYPE_INT, "index");
+        variable.setFromToOffset(20);
         ClassFileLocalVariableReferenceExpression reference = new ClassFileLocalVariableReferenceExpression(1, 10, variable);
         BinaryOperatorExpression initializer = new BinaryOperatorExpression(1, PrimitiveType.TYPE_INT, reference, "=",
                 new IntegerConstantExpression(PrimitiveType.TYPE_INT, 0), 16);

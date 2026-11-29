@@ -72,8 +72,12 @@ public class CompilerUtil {
         if (result.compilationSuccess) {
             return List.of();
         }
-        return result.diagnostics.getDiagnostics().stream().filter(diagnostic -> diagnostic.getKind() == Diagnostic.Kind.ERROR)
+        List<String> errors = result.diagnostics.getDiagnostics().stream().filter(diagnostic -> diagnostic.getKind() == Diagnostic.Kind.ERROR)
                 .map(diagnostic -> "line " + diagnostic.getLineNumber() + ": " + diagnostic.getMessage(Locale.US)).toList();
+        if (errors.isEmpty()) {
+            return List.of("The Eclipse compiler reported failure without an error diagnostic");
+        }
+        return errors;
     }
 
     private static List<String> options(String preferredJavaVersion) {

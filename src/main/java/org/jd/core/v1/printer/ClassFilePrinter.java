@@ -66,18 +66,14 @@ public class ClassFilePrinter extends LineNumberStringBuilderPrinter {
         }
 
         switch (type) {
-        case TYPE:
-            DeclarationData data = new DeclarationData(stringBuffer.length(), name.length(), internalTypeName, null,
-                    null);
-            result.addDeclaration(internalTypeName, data);
-            result.addTypeDeclaration(stringBuffer.length(), data);
-            break;
-        case CONSTRUCTOR:
-            result.addDeclaration(internalTypeName + "-<init>-" + descriptor, new DeclarationData(stringBuffer.length(), name.length(), internalTypeName, "<init>", descriptor));
-            break;
-        default:
-            result.addDeclaration(internalTypeName + '-' + name + '-' + descriptor, new DeclarationData(stringBuffer.length(), name.length(), internalTypeName, name, descriptor));
-            break;
+            case TYPE -> {
+                DeclarationData data = new DeclarationData(stringBuffer.length(), name.length(), internalTypeName, null,
+                        null);
+                result.addDeclaration(internalTypeName, data);
+                result.addTypeDeclaration(stringBuffer.length(), data);
+            }
+            case CONSTRUCTOR -> result.addDeclaration(internalTypeName + "-<init>-" + descriptor, new DeclarationData(stringBuffer.length(), name.length(), internalTypeName, "<init>", descriptor));
+            default -> result.addDeclaration(internalTypeName + '-' + name + '-' + descriptor, new DeclarationData(stringBuffer.length(), name.length(), internalTypeName, name, descriptor));
         }
         super.printDeclaration(type, internalTypeName, name, descriptor);
     }
@@ -96,15 +92,9 @@ public class ClassFilePrinter extends LineNumberStringBuilderPrinter {
         }
 
         switch (type) {
-            case TYPE:
-                addHyperlink(new HyperlinkReferenceData(stringBuffer.length(), name.length(), newReferenceData(internalTypeName, null, null, ownerInternalName)));
-                break;
-            case CONSTRUCTOR:
-                addHyperlink(new HyperlinkReferenceData(stringBuffer.length(), name.length(), newReferenceData(internalTypeName, "<init>", descriptor, ownerInternalName)));
-                break;
-            default:
-                addHyperlink(new HyperlinkReferenceData(stringBuffer.length(), name.length(), newReferenceData(internalTypeName, name, descriptor, ownerInternalName)));
-                break;
+            case TYPE -> addHyperlink(new HyperlinkReferenceData(stringBuffer.length(), name.length(), newReferenceData(internalTypeName, null, null, ownerInternalName)));
+            case CONSTRUCTOR -> addHyperlink(new HyperlinkReferenceData(stringBuffer.length(), name.length(), newReferenceData(internalTypeName, "<init>", descriptor, ownerInternalName)));
+            default -> addHyperlink(new HyperlinkReferenceData(stringBuffer.length(), name.length(), newReferenceData(internalTypeName, name, descriptor, ownerInternalName)));
         }
         super.printReference(type, internalTypeName, name, descriptor, ownerInternalName);
     }

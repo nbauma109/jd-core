@@ -338,21 +338,18 @@ public class BasicBlock {
 
     public void inverseCondition() {
         switch (type) {
-            case TYPE_CONDITION, TYPE_CONDITION_TERNARY_OPERATOR, TYPE_GOTO_IN_TERNARY_OPERATOR:
-                inverseCondition ^= true;
-                break;
-            case TYPE_CONDITION_AND:
+            case TYPE_CONDITION, TYPE_CONDITION_TERNARY_OPERATOR, TYPE_GOTO_IN_TERNARY_OPERATOR -> inverseCondition ^= true;
+            case TYPE_CONDITION_AND -> {
                 type = TYPE_CONDITION_OR;
                 sub1.inverseCondition();
                 sub2.inverseCondition();
-                break;
-            case TYPE_CONDITION_OR:
+            }
+            case TYPE_CONDITION_OR -> {
                 type = TYPE_CONDITION_AND;
                 sub1.inverseCondition();
                 sub2.inverseCondition();
-                break;
-            default:
-                throw new IllegalStateException("Invalid condition");
+            }
+            default -> throw new IllegalStateException("Invalid condition");
         }
     }
 

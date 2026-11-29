@@ -423,23 +423,32 @@ public class Frame {
         }
     }
 
-    private static boolean hasReferenceOutsideLoops(AbstractLocalVariable localVariable, List<ClassFileForStatement> loops) {
-        for (LocalVariableReference reference : localVariable.getReferences()) {
-            if (reference instanceof ClassFileLocalVariableReferenceExpression expression
-                    && !isInsideLoop(expression.getOffset(), loops)) {
-                return true;
-            }
+    private boolean hasReferenceOutsideLoops(AbstractLocalVariable localVariable, List<ClassFileForStatement> loops) {
+        Frame frame = this;
+        while (frame.parent != null && frame.parent.statements != null) {
+            frame = frame.parent;
         }
-        return false;
+
+        // Reconstructed statements exclude discarded references, including synthetic resource
+        // assignments that reuse a loop variable's slot.
+        SearchLocalVariableVisitor visitor = new SearchOutsideLoopsVisitor(loops);
+        frame.statements.accept(visitor);
+        return visitor.getVariables().contains(localVariable);
     }
 
-    private static boolean isInsideLoop(int offset, List<ClassFileForStatement> loops) {
-        for (ClassFileForStatement loop : loops) {
-            if (loop.getFromOffset() <= offset && offset <= loop.getToOffset()) {
-                return true;
+    private static final class SearchOutsideLoopsVisitor extends SearchLocalVariableVisitor {
+        private final List<ClassFileForStatement> loops;
+
+        private SearchOutsideLoopsVisitor(List<ClassFileForStatement> loops) {
+            this.loops = loops;
+        }
+
+        @Override
+        public void visit(ForStatement statement) {
+            if (!loops.contains(statement)) {
+                super.visit(statement);
             }
         }
-        return false;
     }
 
     /** A variable assigned in the init of an earlier 'for' but used by this one without being initialized by it must stay declared outside */

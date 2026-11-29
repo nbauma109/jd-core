@@ -37,6 +37,7 @@ import org.jd.core.v1.service.converter.classfiletojavasyntax.model.javasyntax.d
 import org.jd.core.v1.service.converter.classfiletojavasyntax.model.javasyntax.declaration.ClassFileMethodDeclaration;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.model.javasyntax.expression.ClassFileLocalVariableReferenceExpression;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.model.javasyntax.expression.ClassFileMethodInvocationExpression;
+import org.jd.core.v1.service.converter.classfiletojavasyntax.model.javasyntax.expression.ClassFileMethodReferenceExpression;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.util.TypeMaker;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.util.Utils;
 import org.jd.core.v1.util.DefaultList;
@@ -46,6 +47,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.apache.bcel.Const.ACC_STATIC;
+import static org.apache.bcel.Const.ACC_SYNTHETIC;
 
 public class UpdateBridgeMethodVisitor extends AbstractUpdateExpressionVisitor {
     private final BodyDeclarationsVisitor bodyDeclarationsVisitor = new BodyDeclarationsVisitor();
@@ -76,6 +78,9 @@ public class UpdateBridgeMethodVisitor extends AbstractUpdateExpressionVisitor {
 
     @Override
     protected Expression updateExpression(Expression expression) {
+        if (expression instanceof ClassFileMethodReferenceExpression reference) {
+            return restoreBoundMethodReference(reference);
+        }
         if (!expression.isMethodInvocationExpression()) {
             return expression;
         }
@@ -185,6 +190,37 @@ public class UpdateBridgeMethodVisitor extends AbstractUpdateExpressionVisitor {
         }
 
         return expression;
+    }
+
+    private Expression restoreBoundMethodReference(ClassFileMethodReferenceExpression reference) {
+        if (reference.getExpression().isObjectTypeReferenceExpression() || !reference.getName().startsWith("access$")) {
+            return reference;
+        }
+
+        Map<String, ClassFileMethodDeclaration> methods = bridgeMethodDeclarations.get('L' + reference.getInternalTypeName() + ';');
+        if (methods == null) {
+            return reference;
+        }
+
+        ClassFileMethodDeclaration accessor = methods.get(reference.getName() + reference.getDescriptor());
+        if (accessor == null || (accessor.getFlags() & ACC_SYNTHETIC) == 0) {
+            return reference;
+        }
+
+        Expression body = accessor.getStatements().getFirst().getExpression();
+        if (!(body instanceof MethodInvocationExpression call) || !(call.getExpression() instanceof ClassFileLocalVariableReferenceExpression receiver)
+                || receiver.getLocalVariable().getIndex() != 0) {
+            return reference;
+        }
+
+        BaseType parameterTypes = accessor.getParameterTypes();
+        int argumentCount = call.getParameters() == null ? 0 : call.getParameters().size();
+        if (parameterTypes == null || parameterTypes.size() != argumentCount + 1) {
+            return reference;
+        }
+
+        return new ClassFileMethodReferenceExpression(reference.getLineNumber(), reference.getType(), reference.getExpression(),
+                call.getInternalTypeName(), call.getName(), call.getDescriptor(), reference.getInstantiatedDescriptor());
     }
 
     /** The accessor of a private field of a superclass, called on 'this': the field is reached by 'super.' */

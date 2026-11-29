@@ -399,6 +399,9 @@ public class Frame {
 
                 // Split local variable range
                 lv = entry.getKey();
+                if (hasReferenceOutsideLoops(lv, listFS)) {
+                    continue;
+                }
                 iteratorFS = listFS.iterator();
                 firstFS = iteratorFS.next();
 
@@ -416,6 +419,34 @@ public class Frame {
                         lv.getFrame().removeLocalVariable(lv);
                     }
                 }
+            }
+        }
+    }
+
+    private boolean hasReferenceOutsideLoops(AbstractLocalVariable localVariable, List<ClassFileForStatement> loops) {
+        Frame frame = this;
+        while (frame.parent != null && frame.parent.statements != null) {
+            frame = frame.parent;
+        }
+
+        // Reconstructed statements exclude discarded references, including synthetic resource
+        // assignments that reuse a loop variable's slot.
+        SearchLocalVariableVisitor visitor = new SearchOutsideLoopsVisitor(loops);
+        frame.statements.accept(visitor);
+        return visitor.getVariables().contains(localVariable);
+    }
+
+    private static final class SearchOutsideLoopsVisitor extends SearchLocalVariableVisitor {
+        private final List<ClassFileForStatement> loops;
+
+        private SearchOutsideLoopsVisitor(List<ClassFileForStatement> loops) {
+            this.loops = loops;
+        }
+
+        @Override
+        public void visit(ForStatement statement) {
+            if (!loops.contains(statement)) {
+                super.visit(statement);
             }
         }
     }

@@ -2,6 +2,7 @@ package org.jd.core.v1.service.converter.classfiletojavasyntax.model.localvariab
 
 import org.jd.core.v1.model.javasyntax.expression.BinaryOperatorExpression;
 import org.jd.core.v1.model.javasyntax.expression.IntegerConstantExpression;
+import org.jd.core.v1.model.javasyntax.statement.ReturnStatement;
 import org.jd.core.v1.model.javasyntax.statement.Statements;
 import org.jd.core.v1.model.javasyntax.type.PrimitiveType;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.model.javasyntax.expression.ClassFileLocalVariableReferenceExpression;
@@ -19,7 +20,7 @@ public class LoopVariableFrameCoverageTest {
         BinaryOperatorExpression initializer = new BinaryOperatorExpression(1, PrimitiveType.TYPE_INT, reference, "=",
                 new IntegerConstantExpression(PrimitiveType.TYPE_INT, 0), 16);
         ClassFileForStatement loop = new ClassFileForStatement(10, 20, initializer, null, null, new Statements());
-        Frame frame = new Frame(new Frame(null, null), new Statements(loop));
+        Frame frame = new Frame(new Frame(null, null), new Statements(loop, ReturnStatement.RETURN));
         frame.addLocalVariable(variable);
 
         frame.updateLocalVariableInForStatements(null);

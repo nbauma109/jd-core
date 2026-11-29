@@ -73,7 +73,7 @@ public final class StringConcatenationUtil {
     }
 
     private static Expression preservePrimitiveStringConversion(Expression expression) {
-        if (expression.getType().isPrimitiveType() && expression.getType().getDimension() == 0) {
+        if (expression.getType().isPrimitiveType()) {
             return createFirstStringConcatenationItem(expression);
         }
         return expression;

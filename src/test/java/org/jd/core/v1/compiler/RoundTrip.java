@@ -61,16 +61,25 @@ public final class RoundTrip {
         try {
             new ClassFileToJavaSourceDecompiler().decompile(new FallbackLoader(classes, loader), printer, internalName, configuration);
         } catch (Exception | AssertionError | StackOverflowError e) {
-            return "decompilation: " + e;
+            return failure(internalName, printer.toString(), "decompilation: " + e);
         }
         String second = printer.toString();
 
         if (second.contains("// Byte code:") || second.contains("Decompilation failed at line #")) {
-            return "decompilation: a method is not decompiled";
+            return failure(internalName, second, "decompilation: a method is not decompiled");
         }
         List<String> errors = CompilerUtil.compileWithEclipse(version, new InMemoryClassLoader(), new InMemoryJavaSourceFileObject(internalName, second));
 
-        return errors.isEmpty() ? null : "compilation: " + errors.get(0);
+        if (errors.isEmpty()) {
+            return null;
+        }
+        return failure(internalName, second, "compilation: " + errors.get(0));
+    }
+
+    private static String failure(String internalName, String second, String failure) {
+        System.out.println("[round-trip-source] " + internalName + System.lineSeparator() + second);
+        System.out.println("[round-trip-source-end] " + internalName);
+        return failure;
     }
 
     public static void report(String test, String internalName, String failure) throws IOException {

@@ -55,7 +55,7 @@ public final class StringConcatenationUtil {
                     if ("Ljava/lang/StringBuilder;".equals(internalTypeName) || "Ljava/lang/StringBuffer;".equals(internalTypeName)) {
                         if (expr.getParameters() == null) {
                             if (!firstParameterHaveGenericType) {
-                                return concatenatedStringExpression;
+                                return preservePrimitiveStringConversion(concatenatedStringExpression);
                             }
                         } else if (!expr.getParameters().isList()) {
                             expr = expr.getParameters().getFirst();
@@ -70,6 +70,13 @@ public final class StringConcatenationUtil {
         }
 
         return new ClassFileMethodInvocationExpression(lineNumber, ObjectType.TYPE_STRING, expression, typeName, "toString", "()Ljava/lang/String;", null, null);
+    }
+
+    private static Expression preservePrimitiveStringConversion(Expression expression) {
+        if (expression.getType().isPrimitiveType() && expression.getType().getDimension() == 0) {
+            return createFirstStringConcatenationItem(expression);
+        }
+        return expression;
     }
 
     /** 'append(int)' appends a number: the constant must not be taken for a character once the call is turned into a '+' */

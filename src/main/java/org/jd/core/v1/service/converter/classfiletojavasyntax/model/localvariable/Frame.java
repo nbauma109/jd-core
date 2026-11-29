@@ -399,6 +399,9 @@ public class Frame {
 
                 // Split local variable range
                 lv = entry.getKey();
+                if (hasReferenceOutsideLoops(lv, listFS)) {
+                    continue;
+                }
                 iteratorFS = listFS.iterator();
                 firstFS = iteratorFS.next();
 
@@ -418,6 +421,25 @@ public class Frame {
                 }
             }
         }
+    }
+
+    private static boolean hasReferenceOutsideLoops(AbstractLocalVariable localVariable, List<ClassFileForStatement> loops) {
+        for (LocalVariableReference reference : localVariable.getReferences()) {
+            if (reference instanceof ClassFileLocalVariableReferenceExpression expression
+                    && !isInsideLoop(expression.getOffset(), loops)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isInsideLoop(int offset, List<ClassFileForStatement> loops) {
+        for (ClassFileForStatement loop : loops) {
+            if (loop.getFromOffset() <= offset && offset <= loop.getToOffset()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** A variable assigned in the init of an earlier 'for' but used by this one without being initialized by it must stay declared outside */

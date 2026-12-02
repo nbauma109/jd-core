@@ -236,12 +236,53 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
 
     @Test
     public void testLog4jApi() throws Exception {
-        test("org.apache.logging.log4j", "log4j-api", pomVersion("org.apache.logging.log4j", "log4j-core"));
+        testLog4j("api", List.of("log4j-api-java9"), List.of());
     }
 
     @Test
     public void testLog4jCore() throws Exception {
-        test("org.apache.logging.log4j", "log4j-core", pomVersion("org.apache.logging.log4j", "log4j-core"));
+        // These tests fail with the original sources too on the JDK which builds Log4j (upstream runs them on Java 8): the JDK has no JavaScript engine,
+        // it does not open its internals to the tests which change them, and one test of the rollover depends on timing
+        testLog4j("core", List.of("log4j-api-java9", "log4j-core-java9"), List.of("**/PatternSelectorTest.java", "**/ScriptAppenderSelectorTest.java",
+                "**/RollingAppenderDirectCronTest.java", "**/ScriptConditionTest.java", "**/DefaultRouteScriptAppenderTest.java",
+                "**/RoutesScriptAppenderTest.java", "**/EnvironmentArbiterTest.java", "**/ScriptArbiterTest.java", "**/ResolverUtilCustomProtocolTest.java",
+                "**/ScriptFileFilterPropertiesTest.java", "**/ScriptFileFilterTest.java", "**/ScriptFilterTest.java", "**/ScriptRefFilterTest.java"));
+    }
+
+    /**
+     * @param module the module of Log4j which is rebuilt: its unit tests are in the sibling module '-test'
+     * @param java9Modules the modules whose classes for Java 9 the jars of the build contain, without which the tests fail on a recent JDK
+     * @param excludedTests the patterns of the test classes which are not run
+     */
+    private void testLog4j(String module, List<String> java9Modules, List<String> excludedTests) throws Exception {
+        String version = pomVersion("org.apache.logging.log4j", "log4j-core");
+        Path excludes = Paths.get("target", "log4j-" + module + "-excluded-tests.txt").toAbsolutePath();
+
+        Files.createDirectories(excludes.getParent());
+        Files.write(excludes, excludedTests);
+
+        // Maven runs at the root, where the modules are. 'env.CI' would make the tests run with a Java 8 toolchain.
+        testAtTag("https://github.com/apache/logging-log4j2", "logging-log4j2", "rel/" + version, "org.apache.logging.log4j", "log4j-" + module, version, true, null,
+                new ProjectLayout("log4j-" + module, ProjectLayout.DEFAULT_SOURCE_DIRECTORY, true, "package",
+                        List.of("-Denv.CI=false", "-Dsurefire.excludesFile=" + excludes,
+                                "-pl", String.join(",", java9Modules) + ",log4j-" + module + "-test", "-am")));
+    }
+
+    /**
+     * The fields which Log4j declares without a public setter. Its annotation processor rejects them unless a '@SuppressWarnings' says so, an annotation
+     * which the class files do not keep.
+     */
+    private static final Map<String, List<String>> LOG4J_FIELDS_WITHOUT_SETTER = Map.of(
+            "org/apache/logging/log4j/core/appender/db/jdbc/JdbcAppender", List.of("immediateFail", "reconnectIntervalMillis"),
+            "org/apache/logging/log4j/core/net/SocketPerformancePreferences", List.of("bandwidth", "connectionTime", "latency"));
+
+    private static String restoreSuppressedWarnings(String internalTypeName, String source) {
+        String restored = source;
+
+        for (String field : LOG4J_FIELDS_WITHOUT_SETTER.getOrDefault(internalTypeName, List.of())) {
+            restored = restored.replaceFirst("\\bprivate (\\w+ " + field + "\\b)", "@SuppressWarnings(\"log4j.public.setter\") private $1");
+        }
+        return restored;
     }
 
     // The unit tests of Guava take about 8 minutes: they are run by three jobs of about the same duration, whose fixed part (the build of the modules) is about 2 minutes.
@@ -597,7 +638,7 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
                         if (!Files.exists(destinationPath.getParent())) {
                         	destinationPath.getParent().toFile().mkdirs();
                         }
-						Files.writeString(destinationPath, source);
+						Files.writeString(destinationPath, restoreSuppressedWarnings(internalTypeName, source));
                     } else if (!CompilerUtil.compile(jdkVersion.toString(), new InMemoryJavaSourceFileObject(internalTypeName, source))) {
                         recompilationFailedCounter++;
                     }
@@ -813,10 +854,6 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
         String compilerPlugin = "<artifactId>maven-compiler-plugin</artifactId>";
         int index = pom.indexOf(compilerPlugin);
 
-        if (index < 0) {
-            return;
-        }
-
         String configuration = """
 
                 <configuration>
@@ -826,9 +863,21 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
                   </compilerArgs>
                   <annotationProcessorPaths combine.self="override" />
                 </configuration>""";
-        int end = index + compilerPlugin.length();
+        if (index >= 0) {
+            int end = index + compilerPlugin.length();
 
-        Files.writeString(pomPath, pom.substring(0, end) + configuration + pom.substring(end));
+            Files.writeString(pomPath, pom.substring(0, end) + configuration + pom.substring(end));
+            return;
+        }
+
+        // The poms of the modules of Log4j inherit the compiler plugin and do not name it
+        int plugins = pom.indexOf("<plugins>", Math.max(0, pom.indexOf("<build>")));
+
+        if (plugins >= 0) {
+            int end = plugins + "<plugins>".length();
+
+            Files.writeString(pomPath, pom.substring(0, end) + "\n<plugin>" + compilerPlugin + configuration + "</plugin>" + pom.substring(end));
+        }
     }
 
     private static void disableBundlePlugin(Path pomPath) throws IOException {

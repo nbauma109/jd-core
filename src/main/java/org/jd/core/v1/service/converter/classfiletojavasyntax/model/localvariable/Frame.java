@@ -786,13 +786,31 @@ public class Frame {
             return false;
         }
 
-        SearchLocalVariableReferenceVisitor visitor = new SearchLocalVariableReferenceVisitor();
+        // (the variables are compared one by one: two variables of the same slot are two variables of the source)
+        SearchLocalVariableVisitor visitor = new SearchLocalVariableVisitor();
 
-        visitor.init(localVariable);
         for (Statement following : statements.subList(index + 1, statements.size())) {
-            visitor.safeAccept(following);
+            if (following.isForStatement() && following.getInit() != null && initializes(following.getInit(), localVariable)) {
+                // A 'for' which initializes the variable again is another variable of the source: what follows does not read this one
+                break;
+            }
+            visitor.init();
+            following.accept(visitor);
+            if (visitor.getVariables().contains(localVariable)) {
+                return true;
+            }
         }
-        return visitor.containsReference();
+        return false;
+    }
+
+    private static boolean initializes(BaseExpression init, AbstractLocalVariable localVariable) {
+        for (Expression expression : init) {
+            if (expression.isBinaryOperatorExpression() && "=".equals(expression.getOperator())
+                    && expression.getLeftExpression() instanceof ClassFileLocalVariableReferenceExpression reference && reference.getLocalVariable() == localVariable) {
+                return true;
+            }
+        }
+        return false;
     }
 
     protected void updateForStatement(

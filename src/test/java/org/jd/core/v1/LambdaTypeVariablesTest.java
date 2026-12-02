@@ -1,0 +1,45 @@
+/*
+ * Copyright (c) 2026 Nicolas Baumann (@nbauma109), with Claude Sonnet 5.5.
+ * This project is distributed under the GPLv3 license.
+ * This is a copyleft license that gives the user the right to use,
+ * copy and modify the code freely for non-commercial purposes.
+ */
+
+package org.jd.core.v1;
+
+import org.jd.core.v1.compiler.CompilerUtil;
+import org.jd.core.v1.compiler.InMemoryJavaSourceFileObject;
+import org.jd.core.v1.loader.ClassPathLoader;
+import org.jd.core.v1.loader.ZipLoader;
+import org.jd.core.v1.printer.NoLineNumberPrinter;
+import org.jd.core.v1.stub.LambdaTypeVariables;
+import org.junit.Test;
+
+import java.io.InputStream;
+
+public class LambdaTypeVariablesTest extends AbstractJdTest {
+
+    /** The variable is a 'K', not an 'Enum', and the casts of the compiler to the erasure of 'K' are not written */
+    @Test
+    public void testLocalVariablesOfABoundedTypeVariableInALambda() throws Exception {
+        String internalClassName = LambdaTypeVariables.class.getName().replace('.', '/');
+        String printed = decompileSuccess(new ClassPathLoader(), new NoLineNumberPrinter(), internalClassName);
+
+        assertFalse(printed, printed.contains("(Enum)"));
+        assertTrue(printed, printed.contains("K key = "));
+        assertTrue(printed, printed.contains("K first = "));
+        assertTrue(printed, CompilerUtil.compile("17", new InMemoryJavaSourceFileObject(internalClassName, printed)));
+    }
+
+    @Test
+    public void testGenericVarargsOfTheEclipseCompiler() throws Exception {
+        String printed;
+
+        try (InputStream is = getClass().getResourceAsStream("/jar/ecj-generic-varargs-ecj-17.jar")) {
+            printed = decompileSuccess(new ZipLoader(is), new NoLineNumberPrinter(), "org/jd/core/v1/stub/EcjGenericVarargs");
+        }
+
+        assertTrue(printed, printed.contains("allOf(Predicate<? super T>... components)"));
+        assertTrue(printed, CompilerUtil.compile("17", new InMemoryJavaSourceFileObject("org/jd/core/v1/stub/EcjGenericVarargs", printed)));
+    }
+}

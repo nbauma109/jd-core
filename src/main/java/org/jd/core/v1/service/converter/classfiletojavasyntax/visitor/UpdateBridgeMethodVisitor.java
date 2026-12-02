@@ -199,7 +199,7 @@ public class UpdateBridgeMethodVisitor extends AbstractUpdateExpressionVisitor {
 
     /** @return true for 'Outer.this': the accessor which returns it reads the field of the outer instance of its argument */
     private static boolean isOuterInstance(FieldReferenceExpression expression) {
-        return "this".equals(expression.getName()) && expression.getExpression() != null && expression.getExpression().isObjectTypeReferenceExpression();
+        return "this".equals(expression.getName());
     }
 
     private Expression restoreBoundMethodReference(ClassFileMethodReferenceExpression reference) {
@@ -355,7 +355,10 @@ public class UpdateBridgeMethodVisitor extends AbstractUpdateExpressionVisitor {
                     return fre.getExpression() != null && fre.getExpression().isObjectTypeReferenceExpression();
                 }
                 if (parameterTypesCount == 1) {
-                    return fre.getExpression() == null || checkLocalVariableReference(fre.getExpression(), 0) || isOuterInstance(fre);
+                    if (isOuterInstance(fre)) {
+                        return true;
+                    }
+                    return fre.getExpression() == null || checkLocalVariableReference(fre.getExpression(), 0);
                 }
             } else if (exp.isMethodInvocationExpression()) {
                 MethodInvocationExpression mie2 = (MethodInvocationExpression) exp;

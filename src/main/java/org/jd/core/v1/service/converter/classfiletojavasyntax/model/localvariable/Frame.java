@@ -775,6 +775,26 @@ public class Frame {
         }
     }
 
+    /**
+     * @return true if a statement which follows the 'for' reads the variable: the range of the variable ends with its last use, which the end of the loop
+     *         (the offset of the instruction which follows it) may equal
+     */
+    private boolean isReferencedAfter(ForStatement forStatement, AbstractLocalVariable localVariable) {
+        int index = statements.indexOf(forStatement);
+
+        if (index < 0 || index + 1 >= statements.size()) {
+            return false;
+        }
+
+        SearchLocalVariableReferenceVisitor visitor = new SearchLocalVariableReferenceVisitor();
+
+        visitor.init(localVariable);
+        for (Statement following : statements.subList(index + 1, statements.size())) {
+            visitor.safeAccept(following);
+        }
+        return visitor.containsReference();
+    }
+
     protected void updateForStatement(
             Set<AbstractLocalVariable> undeclaredLocalVariables, Set<AbstractLocalVariable> undeclaredLocalVariablesInStatement,
             ClassFileForStatement forStatement, Expression init) {
@@ -785,7 +805,7 @@ public class Frame {
         ClassFileLocalVariableReferenceExpression reference = (ClassFileLocalVariableReferenceExpression)init.getLeftExpression();
         AbstractLocalVariable localVariable = reference.getLocalVariable();
 
-        if (localVariable.isDeclared() || localVariable.getToOffset() > forStatement.getToOffset()) {
+        if (localVariable.isDeclared() || localVariable.getToOffset() > forStatement.getToOffset() || isReferencedAfter(forStatement, localVariable)) {
             return;
         }
 

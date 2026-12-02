@@ -15,7 +15,10 @@ import java.util.function.Predicate;
 /** The Eclipse compiler writes no entry of the local variable type table for a parameter which is an array of a parameterized type */
 public class EcjGenericVarargs {
     static final class AllOf<T> {
+        final List<? extends Predicate<? super T>> predicates;
+
         AllOf(List<? extends Predicate<? super T>> components) {
+            predicates = components;
         }
     }
 

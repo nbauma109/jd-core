@@ -67,6 +67,13 @@ public class EcjSortedEntries {
         Arrays.sort(entries, byText);
     }
 
+    /** the local array is raw for the byte code */
+    @SuppressWarnings("unchecked")
+    void customLocal(Map<String, String> options, ByText<Map.Entry<Integer, Integer>> comparator) {
+        Map.Entry<String, String>[] local = options.entrySet().toArray(new Map.Entry[0]);
+        Arrays.sort(local, comparator);
+    }
+
     static Map.Entry<String, String>[] shared;
 
     static final Comparator<Map.Entry<?, ?>> BY_HASH = null;

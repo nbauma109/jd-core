@@ -16,6 +16,8 @@ import java.util.function.Supplier;
 public class LambdaTypeVariables {
     static final class KeyedAccumulator<K extends Enum<K>, V> {
         void put(K key, V value) {
+            Objects.requireNonNull(key);
+            Objects.requireNonNull(value);
         }
     }
 
@@ -29,6 +31,7 @@ public class LambdaTypeVariables {
     }
 
     static <K extends Enum<K>> void put(K key) {
+        Objects.requireNonNull(key);
     }
 
     public static <K extends Enum<K>> Runnable supplied(Supplier<K> supplier) {

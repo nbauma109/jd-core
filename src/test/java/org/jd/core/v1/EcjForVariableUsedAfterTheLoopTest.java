@@ -30,6 +30,8 @@ public class EcjForVariableUsedAfterTheLoopTest extends AbstractJdTest {
         assertTrue(printed, source.contains("int i; for (i = 0; i < n; i++)"));
         assertTrue(printed, source.contains("int i; for (i = 0; i < 20; i++)"));
         assertTrue(printed, source.contains("for (int j = 0; j < n; j++)"));
+        assertTrue(printed, source.contains("for (int j = 0; j < n; j++) System.out.println(j); for (int i = 0; i < n; i++) System.out.println(-i);"));
+        assertTrue(printed, source.contains("int i; for (i = 0; i < n; i++) System.out.println(i); for (; i < 20; i++)"));
         assertTrue(printed, CompilerUtil.compile("17", new InMemoryJavaSourceFileObject("org/jd/core/v1/stub/EcjForVariableUsedAfterTheLoop", printed)));
     }
 }

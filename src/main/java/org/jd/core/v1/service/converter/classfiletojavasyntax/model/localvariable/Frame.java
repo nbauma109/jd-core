@@ -780,33 +780,13 @@ public class Frame {
      *         (the offset of the instruction which follows it) may equal
      */
     private boolean isReferencedAfter(ForStatement forStatement, AbstractLocalVariable localVariable) {
-        int index = statements.indexOf(forStatement);
-
-        if (index < 0 || index + 1 >= statements.size()) {
-            return false;
-        }
-
         // (the variables are compared one by one: two variables of the same slot are two variables of the source)
         SearchLocalVariableVisitor visitor = new SearchLocalVariableVisitor();
 
-        for (Statement following : statements.subList(index + 1, statements.size())) {
-            if (following.isForStatement() && following.getInit() != null && initializes(following.getInit(), localVariable)) {
-                // A 'for' which initializes the variable again is another variable of the source: what follows does not read this one
-                break;
-            }
+        for (Statement following : statements.subList(statements.indexOf(forStatement) + 1, statements.size())) {
             visitor.init();
             following.accept(visitor);
             if (visitor.getVariables().contains(localVariable)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static boolean initializes(BaseExpression init, AbstractLocalVariable localVariable) {
-        for (Expression expression : init) {
-            if (expression.isBinaryOperatorExpression() && "=".equals(expression.getOperator())
-                    && expression.getLeftExpression() instanceof ClassFileLocalVariableReferenceExpression reference && reference.getLocalVariable() == localVariable) {
                 return true;
             }
         }

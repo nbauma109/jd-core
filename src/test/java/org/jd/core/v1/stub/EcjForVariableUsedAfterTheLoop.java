@@ -36,4 +36,26 @@ public class EcjForVariableUsedAfterTheLoop {
         }
         System.out.println("end");
     }
+
+    /** the second loop initializes the variable again: it does not read the one of the first loop */
+    static void initializedAgain(int n) {
+        int i;
+        for (i = 0; i < n; i++) {
+            System.out.println(i);
+        }
+        for (i = 0; i < n; i++) {
+            System.out.println(-i);
+        }
+    }
+
+    /** the second loop has no initializer: it reads the variable of the first one */
+    static void readByTheNextLoop(int n) {
+        int i;
+        for (i = 0; i < n; i++) {
+            System.out.println(i);
+        }
+        for (; i < 20; i++) {
+            System.out.println(i);
+        }
+    }
 }

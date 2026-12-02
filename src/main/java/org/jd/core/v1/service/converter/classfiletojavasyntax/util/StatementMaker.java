@@ -1217,7 +1217,7 @@ public class StatementMaker {
         Statement statement = null;
 
         if (!Utils.isEmpty(finallyStatements) && finallyStatements.getFirst().isMonitorExitStatement()) {
-            statement = SynchronizedStatementMaker.make(localVariableMaker, statements, tryStatements);
+            statement = SynchronizedStatementMaker.make(localVariableMaker, statements, withItsCatchClauses(tryStatements, catchClauses, jsr));
         } else {
             boolean allowResourceExpression = majorVersion > MAJOR_1_8;
             boolean allowEcjPattern = ecjTryWithResources || eclipse;
@@ -1257,6 +1257,21 @@ public class StatementMaker {
         statements.add(statement);
         makeStatements(watchdog, basicBlock.getNext(), statements, jumps);
 
+    }
+
+    /**
+     * The Eclipse compiler protects with the handler of the monitor the body of a 'synchronized' block which has 'catch' clauses: one 'try' statement has
+     * them and the handler of the monitor. The body of the block is the 'try' of these clauses.
+     */
+    private static Statements withItsCatchClauses(Statements tryStatements, DefaultList<TryStatement.CatchClause> catchClauses, boolean jsr) {
+        if (catchClauses.isEmpty()) {
+            return tryStatements;
+        }
+
+        Statements body = new Statements();
+
+        body.add(new ClassFileTryStatement(tryStatements, catchClauses, null, jsr));
+        return body;
     }
 
     /**

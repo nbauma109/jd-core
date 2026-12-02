@@ -20,6 +20,8 @@ import org.jd.core.v1.util.DefaultList;
 import org.jd.core.v1.util.StringConstants;
 
 import java.util.Iterator;
+import java.util.LinkedList;
+import java.util.List;
 import java.util.Optional;
 import java.util.StringTokenizer;
 
@@ -34,8 +36,11 @@ public final class StringConcatenationUtil {
 
             if (Utils.isSingleton(mie.getParameters()) && "append".equals(mie.getName())) {
                 Expression concatenatedStringExpression = operandOf(mie);
+                LinkedList<Expression> operands = new LinkedList<>();
                 Expression expr = mie.getExpression();
                 boolean firstParameterHaveGenericType = false;
+
+                operands.add(concatenatedStringExpression);
 
                 while (expr.isMethodInvocationExpression()) {
                     mie = (MethodInvocationExpression) expr;
@@ -45,7 +50,8 @@ public final class StringConcatenationUtil {
                     }
 
                     firstParameterHaveGenericType = mie.getParameters().getFirst().getType().isGenericType();
-                    concatenatedStringExpression = new BinaryOperatorExpression(mie.getLineNumber(), ObjectType.TYPE_STRING, operandOf(mie), "+", concatenatedStringExpression, 4);
+                    operands.addFirst(operandOf(mie));
+                    concatenatedStringExpression = new BinaryOperatorExpression(mie.getLineNumber(), ObjectType.TYPE_STRING, operands.getFirst(), "+", concatenatedStringExpression, 4);
                     expr = mie.getExpression();
                 }
 
@@ -55,7 +61,8 @@ public final class StringConcatenationUtil {
                     if ("Ljava/lang/StringBuilder;".equals(internalTypeName) || "Ljava/lang/StringBuffer;".equals(internalTypeName)) {
                         if (expr.getParameters() == null) {
                             if (!firstParameterHaveGenericType) {
-                                return preservePrimitiveStringConversion(concatenatedStringExpression);
+                                // (the Eclipse compiler for Java 8 starts with 'new StringBuilder()': the first operand which is no string is converted by the concatenation)
+                                return needsEmptyStringFirst(operands) ? concatenate(operands) : concatenatedStringExpression;
                             }
                         } else if (!expr.getParameters().isList()) {
                             expr = expr.getParameters().getFirst();
@@ -72,9 +79,18 @@ public final class StringConcatenationUtil {
         return new ClassFileMethodInvocationExpression(lineNumber, ObjectType.TYPE_STRING, expression, typeName, "toString", "()Ljava/lang/String;", null, null);
     }
 
-    private static Expression preservePrimitiveStringConversion(Expression expression) {
-        if (expression.getType().isPrimitiveType()) {
-            return createFirstStringConcatenationItem(expression);
+    /** @return true if the first operand which is no string is not followed by one: the empty string makes '+' a concatenation ('c + i' adds two numbers) */
+    private static boolean needsEmptyStringFirst(List<Expression> operands) {
+        return !ObjectType.TYPE_STRING.equals(operands.get(0).getType()) && (operands.size() == 1 || !ObjectType.TYPE_STRING.equals(operands.get(1).getType()));
+    }
+
+    /** @return '"" + first + second + ...': the operands are added to the empty string one after the other */
+    private static Expression concatenate(List<Expression> operands) {
+        Iterator<Expression> iterator = operands.iterator();
+        Expression expression = createFirstStringConcatenationItem(iterator.next());
+
+        while (iterator.hasNext()) {
+            expression = new BinaryOperatorExpression(expression.getLineNumber(), ObjectType.TYPE_STRING, expression, "+", iterator.next(), 6);
         }
         return expression;
     }

@@ -60,12 +60,14 @@ jobs:
       - name: Build with Maven (excluding JarFileToJavaSourceTest)
         run: mvn "-Dtest=Test*,*Test,*Tests,*TestCase,!JarFileToJavaSourceTest" test jacoco:report --no-transfer-progress
 
-      - name: Upload coverage to Codecov (other tests)
-        uses: codecov/codecov-action@v7
+      - name: Keep the coverage report (other tests)
+        uses: actions/upload-artifact@v7
         with:
-          files: ./target/site/jacoco/jacoco.xml
-          flags: other-tests
-          name: other-tests
+          name: coverage-other-tests
+          path: target/site/jacoco/jacoco.xml
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
 
   jarfile-to-java-source-tests:
     needs: prepare
@@ -154,9 +156,41 @@ jobs:
       - name: Build with Maven (JarFileToJavaSourceTest#${{ matrix.testMethod }})
         run: mvn "-Dtest=JarFileToJavaSourceTest#${{ matrix.testMethod }}" test jacoco:report --no-transfer-progress
 
-      - name: Upload coverage to Codecov (JarFileToJavaSourceTest#${{ matrix.testMethod }})
+      - name: Keep the coverage report (JarFileToJavaSourceTest#${{ matrix.testMethod }})
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-${{ matrix.testMethod }}
+          path: target/site/jacoco/jacoco.xml
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+
+  # Codecov gives its verdict on what it has received: the reports of all the test jobs are sent in one upload, once they have all succeeded.
+  coverage-report:
+    needs:
+      - other-tests
+      - jarfile-to-java-source-tests
+    runs-on: ubuntu-latest
+
+    steps:
+      # Codecov matches the paths of the reports with the files of the repository
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Collect the coverage reports
+        uses: actions/download-artifact@v8
+        with:
+          pattern: coverage-*
+          path: target/coverage-reports
+      - name: List the coverage reports
+        id: reports
+        run: |
+          files="$(find target/coverage-reports -name jacoco.xml | sort | paste -sd, -)"
+          tr , '\n' <<< "${files}"
+          echo "files=${files}" >> "$GITHUB_OUTPUT"
+      - name: Upload coverage to Codecov
         uses: codecov/codecov-action@v7
         with:
-          files: ./target/site/jacoco/jacoco.xml
-          flags: jarfile-to-java-source-tests
-          name: JarFileToJavaSourceTest#${{ matrix.testMethod }}
+          files: ${{ steps.reports.outputs.files }}
+          disable_search: true
+          fail_ci_if_error: true

@@ -1197,7 +1197,7 @@ public final class ControlFlowGraphLoopReducer {
      * @return that code, which is removed from the members; null if the loop is not followed by such a jump to one of them
      */
     private static BasicBlock removeTheConsumerOfTheValueOfASwitch(Set<BasicBlock> members, BasicBlock end) {
-        if (end == null || end.getType() != TYPE_GOTO_IN_TERNARY_OPERATOR) {
+        if (end.getType() != TYPE_GOTO_IN_TERNARY_OPERATOR) {
             return null;
         }
         BasicBlock consumer = end.getNext();

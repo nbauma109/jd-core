@@ -2152,36 +2152,15 @@ public class ByteCodeParser {
             int capturedParameterCount = Math.max(0, formalParameters.size() - lambdaParameterCount);
             int mappingCount = Math.min(capturedParameterCount, indyParameters.size() - thisCount);
             DefaultList<FormalParameter> formalParameterList = formalParameters.getList();
+
             for (int i = 0; i < mappingCount; i++) {
                 Expression expression = indyParameters.isList() ? indyParameters.getList().get(i + thisCount) : indyParameters.getFirst();
                 FormalParameter formalParameter = formalParameterList.get(i);
-                if (!expression.isLocalVariableReferenceExpression()) {
-                    if (methodReferenceWithReceiver && formalParameter instanceof ClassFileFormalParameter classFileFormalParameter) {
-                        // 'Bag.make()::add': the receiver, which is evaluated once, is only known to the lambda as 'rec$'
-                        unnamedCaptures.put(classFileFormalParameter.getLocalVariable(), expression);
-                    }
-                    continue;
-                }
-                if (formalParameter instanceof ClassFileFormalParameter classFileFormalParameter) {
-                    AbstractLocalVariable localVariable = classFileFormalParameter.getLocalVariable();
-                    if (!localVariable.isAssignableFrom(typeBounds, expression.getType())) {
-                        continue;
-                    }
-                }
-                String formalParameterName = formalParameter.getName();
-                if (formalParameterName != null
-                        && lambdaParameterNames != null
-                        && lambdaParameterNames.contains(formalParameterName)) {
-                    continue;
-                }
-                String newName = expression.getName();
-                if (newName == null && formalParameter instanceof ClassFileFormalParameter classFileFormalParameter) {
-                    // The captured variable is not named yet (a synthetic temporary of javac, as 'rec$' of 'bag::add'): refer to it by the variable
+                if (expression.isLocalVariableReferenceExpression()) {
+                    mapCapturedVariable(formalParameter, expression, lambdaParameterNames, mapping, unnamedCaptures);
+                } else if (methodReferenceWithReceiver && formalParameter instanceof ClassFileFormalParameter classFileFormalParameter) {
+                    // 'Bag.make()::add': the receiver, which is evaluated once, is only known to the lambda as 'rec$'
                     unnamedCaptures.put(classFileFormalParameter.getLocalVariable(), expression);
-                    continue;
-                }
-                if (formalParameterName != null && newName != null && !formalParameterName.equals(newName)) {
-                    mapping.put(formalParameterName, newName);
                 }
             }
 
@@ -2191,6 +2170,26 @@ public class ByteCodeParser {
         }
 
         return baseStatement;
+    }
+
+    /** The parameter of the method of the lambda which holds a captured variable takes the name of this variable */
+    private void mapCapturedVariable(FormalParameter formalParameter, Expression captured, List<String> lambdaParameterNames,
+            Map<String, String> mapping, Map<AbstractLocalVariable, Expression> unnamedCaptures) {
+        if (formalParameter instanceof ClassFileFormalParameter classFileFormalParameter
+                && !classFileFormalParameter.getLocalVariable().isAssignableFrom(typeBounds, captured.getType())) {
+            return;
+        }
+        String formalParameterName = formalParameter.getName();
+        if (formalParameterName != null && lambdaParameterNames != null && lambdaParameterNames.contains(formalParameterName)) {
+            return;
+        }
+        String newName = captured.getName();
+        if (newName == null && formalParameter instanceof ClassFileFormalParameter classFileFormalParameter) {
+            // The captured variable is not named yet (a synthetic temporary of javac, as 'rec$' of 'bag::add'): refer to it by the variable
+            unnamedCaptures.put(classFileFormalParameter.getLocalVariable(), captured);
+        } else if (formalParameterName != null && newName != null && !formalParameterName.equals(newName)) {
+            mapping.put(formalParameterName, newName);
+        }
     }
 
     private static boolean stackContainsFieldReference(DefaultStack<Expression> stack, FieldReferenceExpression fr) {

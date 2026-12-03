@@ -150,7 +150,7 @@ public class LocalVariableMaker {
             initLocalVariablesFromParameterTypes(classFile, parameterTypes, varargs, firstVariableIndex, lastParameterIndex);
 
             if (comd instanceof ClassFileMethodDeclaration cfmd && cfmd.getCapturedParameterTypes() != null) {
-                applyCapturedParameterTypes(parameterTypes, firstVariableIndex, cfmd.getCapturedParameterTypes());
+                applyCapturedParameterTypes(parameterTypes, firstVariableIndex, cfmd.getCapturedParameterTypes(), method.getLocalVariableTable() == null);
             }
 
             applyGenericArrayParameterTypes(parameterTypes, firstVariableIndex);
@@ -317,18 +317,19 @@ public class LocalVariableMaker {
                 || typeArguments == WildcardTypeArgument.WILDCARD_TYPE_ARGUMENT;
     }
 
-    private static boolean isNeededTypeArguments(ObjectType capturedType) {
+    private static boolean isNeededTypeArguments(ObjectType capturedType, boolean withoutDebugInformation) {
         return capturedType.getTypeArguments() != null
-                && (containsWildcardTypeArgument(capturedType.getTypeArguments()) || !capturedType.findTypeParametersInType().isEmpty());
+                && (containsWildcardTypeArgument(capturedType.getTypeArguments())
+                        || withoutDebugInformation && !capturedType.findTypeParametersInType().isEmpty());
     }
 
     /**
      * The parameters of the synthetic method of a lambda that stand for captured variables only have the erased types of
      * those variables: restore their types in the enclosing method, which matter when they are wildcard parameterized (a
-     * capture conversion is then involved whenever they are used), or when their type arguments are type variables (a
-     * captured 'Function&lt;T, K&gt;' returns a 'K', not the Object of a raw one).
+     * capture conversion is then involved whenever they are used). Without debug information, also restore those whose
+     * type arguments are type variables: nothing else tells that a captured 'Function&lt;T, K&gt;' returns a 'K'.
      */
-    private void applyCapturedParameterTypes(BaseType parameterTypes, int firstVariableIndex, List<Type> capturedTypes) {
+    private void applyCapturedParameterTypes(BaseType parameterTypes, int firstVariableIndex, List<Type> capturedTypes, boolean withoutDebugInformation) {
         int variableIndex = firstVariableIndex;
         int capturedIndex = 0;
 
@@ -343,7 +344,7 @@ public class LocalVariableMaker {
                     && parameterType instanceof ObjectType objectParameterType && capturedType != null
                     && capturedType.getDimension() == objectParameterType.getDimension()
                     && capturedType instanceof ObjectType capturedObjectType
-                    && isNeededTypeArguments(capturedObjectType) && objectParameterType.getTypeArguments() == null
+                    && isNeededTypeArguments(capturedObjectType, withoutDebugInformation) && objectParameterType.getTypeArguments() == null
                     && capturedObjectType.getInternalName().equals(objectParameterType.getInternalName())) {
                 objectLocalVariable.setType(typeBounds, capturedType);
             }

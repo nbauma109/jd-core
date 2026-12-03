@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2008, 2019 Emmanuel Dupuy.
+ * Copyright (c) 2026 Nicolas Baumann (@nbauma109), with Claude Sonnet 5.5.
  * This project is distributed under the GPLv3 license.
  * This is a Copyleft license that gives the user the right to use,
  * copy and modify the code freely for non-commercial purposes.
@@ -316,10 +317,16 @@ public class LocalVariableMaker {
                 || typeArguments == WildcardTypeArgument.WILDCARD_TYPE_ARGUMENT;
     }
 
+    private static boolean isNeededTypeArguments(ObjectType capturedType) {
+        return capturedType.getTypeArguments() != null
+                && (containsWildcardTypeArgument(capturedType.getTypeArguments()) || !capturedType.findTypeParametersInType().isEmpty());
+    }
+
     /**
      * The parameters of the synthetic method of a lambda that stand for captured variables only have the erased types of
      * those variables: restore their types in the enclosing method, which matter when they are wildcard parameterized (a
-     * capture conversion is then involved whenever they are used).
+     * capture conversion is then involved whenever they are used), or when their type arguments are type variables (a
+     * captured 'Function&lt;T, K&gt;' returns a 'K', not the Object of a raw one).
      */
     private void applyCapturedParameterTypes(BaseType parameterTypes, int firstVariableIndex, List<Type> capturedTypes) {
         int variableIndex = firstVariableIndex;
@@ -336,7 +343,7 @@ public class LocalVariableMaker {
                     && parameterType instanceof ObjectType objectParameterType && capturedType != null
                     && capturedType.getDimension() == objectParameterType.getDimension()
                     && capturedType instanceof ObjectType capturedObjectType
-                    && containsWildcardTypeArgument(capturedObjectType.getTypeArguments()) && objectParameterType.getTypeArguments() == null
+                    && isNeededTypeArguments(capturedObjectType) && objectParameterType.getTypeArguments() == null
                     && capturedObjectType.getInternalName().equals(objectParameterType.getInternalName())) {
                 objectLocalVariable.setType(typeBounds, capturedType);
             }

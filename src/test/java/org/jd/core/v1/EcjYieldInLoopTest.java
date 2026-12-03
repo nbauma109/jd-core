@@ -31,6 +31,9 @@ public class EcjYieldInLoopTest extends AbstractJdTest {
         assertFalse(printed, source.contains("return 8"));
         assertTrue(printed, source.contains("yield 8;"));
         assertTrue(printed, source.contains("yield 0;"));
+        // the value which follows the loop in 'name' is not lost: the code which the rules share is not a part of the loop
+        assertTrue(printed, source.contains("yield \"none\";"));
+        assertTrue(printed, source.contains("default -> \"other\";"));
         assertTrue(printed, CompilerUtil.compile("17", new InMemoryJavaSourceFileObject("org/jd/core/v1/stub/EcjYieldInLoop", printed)));
     }
 }

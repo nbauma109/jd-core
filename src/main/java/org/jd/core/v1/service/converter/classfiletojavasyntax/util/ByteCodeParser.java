@@ -1833,7 +1833,10 @@ public class ByteCodeParser {
                 && bound.getInternalName().equals(objectType.getInternalName());
     }
 
-    /** @return the type of all the arguments which give its value to the type variable of the call; null if there is none or they differ */
+    /**
+     * @return the type of all the arguments which give its value to the type variable of the call; null if there is none, if they differ, or if another
+     * parameter could constrain the variable ('Supplier&lt;T&gt;', 'T[]', 'S extends T')
+     */
     private static Type typeOfTheArgumentsOf(ClassFileMethodInvocationExpression call, GenericType typeVariable) {
         BaseType parameterTypes = call.getParameterTypes();
 
@@ -1851,6 +1854,8 @@ public class ByteCodeParser {
                     return null;
                 }
                 type = argument.getType();
+            } else if (!parameterType.isPrimitiveType() && !(parameterType.getClass() == ObjectType.class && ((ObjectType) parameterType).getTypeArguments() == null)) {
+                return null;
             }
         }
         return type;

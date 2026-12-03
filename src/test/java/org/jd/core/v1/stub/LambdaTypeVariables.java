@@ -45,4 +45,14 @@ public class LambdaTypeVariables {
     public static <T extends Number> Object checked(Object value) {
         return (Number) Objects.requireNonNull(value);
     }
+
+    static <T> T choose(T ignored, Supplier<T> supplier) {
+        Objects.requireNonNull(ignored);
+        return supplier.get();
+    }
+
+    /** The supplier makes the 'T' of 'choose' an 'Object' */
+    public static <K extends Number> Object chosen(K key, Supplier<Object> supplier) {
+        return (Number) choose(key, supplier);
+    }
 }

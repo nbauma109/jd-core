@@ -30,6 +30,8 @@ public class LambdaTypeVariablesTest extends AbstractJdTest {
         assertTrue(printed, printed.contains("K key = "));
         assertTrue(printed, printed.contains("K first = "));
         assertTrue(printed, printed.contains("Objects.<Number>requireNonNull((Number)value)"));
+        // the 'T' of 'choose' is not only the one of its first argument: the call is not taken to return what the cast checks
+        assertTrue(printed, printed.contains("<K>choose(key, "));
         assertTrue(printed, CompilerUtil.compile("17", new InMemoryJavaSourceFileObject(internalClassName, printed)));
     }
 

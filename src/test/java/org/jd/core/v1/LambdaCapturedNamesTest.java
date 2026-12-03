@@ -24,7 +24,7 @@ public class LambdaCapturedNamesTest extends AbstractJdTest {
     public void testCapturedVariablesTakeTheNameWhichAnotherLeaves() throws Exception {
         String printed = decompileWithoutDebugInformation(
                 "    public static <T> Consumer<T> two(Function<? super T, String> first, Function<T, Integer> second) {",
-                "        return input -> System.out.println(first.apply(input) + second.apply(input));",
+                "        return input -> System.out.println(first.apply(input) + second.apply(input) + second.apply(input));",
                 "    }",
                 "    public static Runnable three(Function<? super String, String> first, Function<String, Integer> second, Function<String, String> third) {",
                 "        return () -> System.out.println(third.apply(\"\") + second.apply(\"\") + first.apply(\"\"));",

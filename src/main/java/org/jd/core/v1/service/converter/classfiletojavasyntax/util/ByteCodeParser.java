@@ -1840,9 +1840,8 @@ public class ByteCodeParser {
         List<String> lambdaParameterNames = prepareLambdaParameterNames(cfmd.getFormalParameters(), parameterCount);
         // The captured variables and the parameters are renamed at once: the name which a variable takes can be the one which another leaves
         Map<String, String> lambdaVariableMapping = new HashMap<>();
-        BaseStatement lambdaStatements = prepareLambdaStatements(
-                cfmd.getFormalParameters(), indyParameters, cfmd.getStatements(), parameterCount, lambdaParameterNames, methodReferenceWithReceiver,
-                (cfmd.getFlags() & ACC_STATIC) == 0, lambdaVariableMapping);
+        BaseStatement lambdaStatements = prepareLambdaStatements(cfmd, indyParameters, parameterCount, lambdaParameterNames, methodReferenceWithReceiver,
+                lambdaVariableMapping);
         lambdaVariableMapping.putAll(prepareUniqueLambdaParameterNames(lambdaParameterNames));
         if (!lambdaVariableMapping.isEmpty() && lambdaStatements != null) {
             renameLocalVariablesVisitor.init(lambdaVariableMapping, true);
@@ -2141,11 +2140,12 @@ public class ByteCodeParser {
         return stored;
     }
 
-    private BaseStatement prepareLambdaStatements(BaseFormalParameter formalParameters, BaseExpression indyParameters,
-            BaseStatement baseStatement, int lambdaParameterCount, List<String> lambdaParameterNames, boolean methodReferenceWithReceiver,
-            boolean capturesThis, Map<String, String> mapping) {
+    private BaseStatement prepareLambdaStatements(ClassFileMethodDeclaration cfmd, BaseExpression indyParameters, int lambdaParameterCount,
+            List<String> lambdaParameterNames, boolean methodReferenceWithReceiver, Map<String, String> mapping) {
+        BaseFormalParameter formalParameters = cfmd.getFormalParameters();
+        BaseStatement baseStatement = cfmd.getStatements();
         // (the first value which the call site passes to the method of a lambda which uses 'this' is this: the method has no parameter for it)
-        int thisCount = capturesThis ? 1 : 0;
+        int thisCount = (cfmd.getFlags() & ACC_STATIC) == 0 ? 1 : 0;
         if (baseStatement != null && formalParameters != null && !Utils.isEmpty(indyParameters)
                 && indyParameters.size() - thisCount <= formalParameters.size()) {
             Map<AbstractLocalVariable, Expression> unnamedCaptures = new HashMap<>();

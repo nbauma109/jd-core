@@ -16,6 +16,7 @@ import org.jd.core.v1.stub.LambdaTypeVariables;
 import org.junit.Test;
 
 import java.io.InputStream;
+import java.util.Map;
 
 public class LambdaTypeVariablesTest extends AbstractJdTest {
 
@@ -28,6 +29,30 @@ public class LambdaTypeVariablesTest extends AbstractJdTest {
         assertFalse(printed, printed.contains("(Enum)"));
         assertTrue(printed, printed.contains("K key = "));
         assertTrue(printed, printed.contains("K first = "));
+        assertTrue(printed, CompilerUtil.compile("17", new InMemoryJavaSourceFileObject(internalClassName, printed)));
+    }
+
+    /** Without the table of the local variables, the type of the variable is the cast to the erasure of 'K' until its initializer is typed */
+    @Test
+    public void testLocalVariableOfABoundedTypeVariableInALambdaWithoutDebugInformation() throws Exception {
+        String internalClassName = "lambda/WithoutDebugInformation";
+        String source = String.join("\n",
+                "package lambda;",
+                "import java.util.function.Consumer;",
+                "import java.util.function.Function;",
+                "public class WithoutDebugInformation {",
+                "    static <K extends Enum<K>> void put(K key) { }",
+                "    public static <T, K extends Enum<K>> Consumer<T> keys(Function<? super T, ? extends K> keyFunction) {",
+                "        return input -> {",
+                "            K key = keyFunction.apply(input);",
+                "            put(key);",
+                "        };",
+                "    }",
+                "}");
+        String printed = decompileSuccess(RestoreMethodReferenceTest.compileForJava8("-g:none", Map.of(internalClassName, source)), new NoLineNumberPrinter(), internalClassName);
+
+        assertFalse(printed, printed.contains("(Enum)"));
+        assertTrue(printed, printed.contains("K enum_ = "));
         assertTrue(printed, CompilerUtil.compile("17", new InMemoryJavaSourceFileObject(internalClassName, printed)));
     }
 

@@ -13,6 +13,8 @@ import org.apache.bcel.classfile.ClassElementValue;
 import org.apache.bcel.classfile.ElementValue;
 import org.apache.bcel.classfile.EnumElementValue;
 import org.apache.bcel.classfile.SimpleElementValue;
+import org.apache.bcel.classfile.Method;
+import org.jd.core.v1.model.classfile.ClassFile;
 import org.jd.core.v1.model.classfile.attribute.ElementValueVisitor;
 import org.jd.core.v1.model.javasyntax.expression.DoubleConstantExpression;
 import org.jd.core.v1.model.javasyntax.expression.FieldReferenceExpression;
@@ -41,9 +43,37 @@ import java.util.List;
 public class AnnotationConverter implements ElementValueVisitor {
     private final TypeMaker typeMaker;
     private BaseElementValue elementValue;
+    private OverrideMethodFinder overrideMethodFinder;
 
     public AnnotationConverter(TypeMaker typeMaker) {
         this.typeMaker = typeMaker;
+    }
+
+    public void enableOverrideInference(OverrideMethodFinder finder) {
+        this.overrideMethodFinder = finder;
+    }
+
+    public BaseAnnotationReference withOverride(BaseAnnotationReference references, ClassFile owner, Method method) {
+        if (overrideMethodFinder == null || !overrideMethodFinder.overrides(owner, method)) {
+            return references;
+        }
+        AnnotationReference override = new AnnotationReference(typeMaker.makeFromDescriptor("Ljava/lang/Override;"));
+        if (references == null) {
+            return override;
+        }
+        AnnotationReferences<AnnotationReference> all = new AnnotationReferences<>();
+        if (references instanceof AnnotationReference reference) {
+            all.add(reference);
+        } else {
+            all.addAll(((AnnotationReferences<AnnotationReference>) references).getList());
+        }
+        for (AnnotationReference reference : all) {
+            if ("java/lang/Override".equals(reference.getType().getInternalName())) {
+                return references;
+            }
+        }
+        all.add(0, override);
+        return all;
     }
 
     public BaseAnnotationReference convert(AnnotationEntry[] visible, AnnotationEntry[] invisibles) {

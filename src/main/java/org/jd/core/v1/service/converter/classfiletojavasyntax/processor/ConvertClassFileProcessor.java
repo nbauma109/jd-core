@@ -89,6 +89,7 @@ import org.jd.core.v1.service.converter.classfiletojavasyntax.model.javasyntax.d
 import org.jd.core.v1.service.converter.classfiletojavasyntax.model.javasyntax.declaration.ClassFileStaticInitializerDeclaration;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.model.javasyntax.declaration.ClassFileTypeDeclaration;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.util.AnnotationConverter;
+import org.jd.core.v1.service.converter.classfiletojavasyntax.util.OverrideMethodFinder;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.util.TypeAnnotationReader;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.util.RecordHelper;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.util.TypeMaker;
@@ -117,6 +118,9 @@ public class ConvertClassFileProcessor {
 
     public CompilationUnit process(ClassFile classFile, TypeMaker typeMaker, DecompileContext decompileContext) {
         AnnotationConverter annotationConverter = new AnnotationConverter(typeMaker);
+        if (!decompileContext.isRealignLineNumbers() && decompileContext.getLoader() != null) {
+            annotationConverter.enableOverrideInference(new OverrideMethodFinder(decompileContext.getLoader()));
+        }
         TypeDeclaration typeDeclaration;
 
         if (classFile.isEnum()) {
@@ -383,7 +387,7 @@ public class ConvertClassFileProcessor {
         int firstLineNumber;
         for (Method method : methods) {
             name = method.getName();
-            annotationReferences = convertAnnotationReferences(converter, method);
+            annotationReferences = converter.withOverride(convertAnnotationReferences(converter, method), classFile, method);
             AnnotationDefault annotationDefault = (AnnotationDefault) Stream.of(method.getAttributes()).filter(AnnotationDefault.class::isInstance).findAny().orElse(null);
             defaultAnnotationValue = null;
 

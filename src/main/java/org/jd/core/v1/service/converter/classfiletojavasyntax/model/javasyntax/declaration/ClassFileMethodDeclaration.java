@@ -19,6 +19,7 @@ import org.jd.core.v1.model.javasyntax.type.BaseTypeParameter;
 import org.jd.core.v1.model.javasyntax.type.Type;
 import org.jd.core.v1.model.javasyntax.type.TypeArgument;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -28,7 +29,7 @@ public class ClassFileMethodDeclaration extends MethodDeclaration implements Cla
     private final Method method;
     private final BaseType parameterTypes;
     private final Map<String, TypeArgument> bindings;
-    private final Map<String, BaseType> typeBounds;
+    private Map<String, BaseType> typeBounds;
     private int firstLineNumber;
     private List<Type> capturedParameterTypes;
 
@@ -104,6 +105,17 @@ public class ClassFileMethodDeclaration extends MethodDeclaration implements Cla
     @Override
     public Map<String, BaseType> getTypeBounds() {
         return typeBounds;
+    }
+
+    /**
+     * The synthetic method of a lambda has no signature: the type variables which its body uses are the ones of the enclosing method, whose bounds tell
+     * what can be assigned to them.
+     */
+    public void inheritTypeBounds(Map<String, BaseType> enclosingTypeBounds) {
+        Map<String, BaseType> inherited = new HashMap<>(enclosingTypeBounds);
+
+        inherited.putAll(typeBounds);
+        typeBounds = inherited;
     }
 
     @Override

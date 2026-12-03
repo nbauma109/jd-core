@@ -346,19 +346,24 @@ public class LocalVariableMaker {
     }
 
     /**
-     * The Eclipse compiler writes no entry of the local variable type table for a parameter which is an array of a type variable: its type
-     * is the one of the signature of the method, not its erasure.
+     * The Eclipse compiler writes no entry of the local variable type table for a parameter which is an array of a type variable or of a
+     * parameterized type: its type is the one of the signature of the method, not its erasure.
      */
     private void applyGenericArrayParameterTypes(BaseType parameterTypes, int firstVariableIndex) {
         int variableIndex = firstVariableIndex;
 
         for (Type parameterType : parameterTypes) {
-            if (parameterType instanceof GenericType && localVariableSet.root(variableIndex) instanceof ObjectLocalVariable objectLocalVariable) {
+            if ((parameterType instanceof GenericType || isParameterizedArray(parameterType))
+                    && localVariableSet.root(variableIndex) instanceof ObjectLocalVariable objectLocalVariable) {
                 objectLocalVariable.setType(typeBounds, parameterType);
             }
 
             variableIndex += PrimitiveType.TYPE_LONG.equals(parameterType) || PrimitiveType.TYPE_DOUBLE.equals(parameterType) ? 2 : 1;
         }
+    }
+
+    private static boolean isParameterizedArray(Type type) {
+        return type instanceof ObjectType objectType && objectType.getDimension() > 0 && objectType.getTypeArguments() != null;
     }
 
     protected void initLocalVariablesFromParameterTypes(ClassFile classFile, BaseType parameterTypes, boolean varargs, int firstVariableIndex, int lastParameterIndex) {

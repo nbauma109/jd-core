@@ -117,6 +117,7 @@ import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -1014,6 +1015,9 @@ public class ByteCodeParser {
                                     }
                                 }
                             }
+                            if (isImplementationCastOfTypeVariable(expression1, type1)) {
+                                castNeeded = false;
+                            }
                             // The type of an anonymous class cannot be written: the value keeps the type which the call gives it
                             if (type1 instanceof ObjectType anonymous && anonymous.getDimension() == 0 && LocalVariableMaker.isAnonymousClassName(anonymous.getInternalName())) {
                                 castNeeded = false;
@@ -1812,6 +1816,54 @@ public class ByteCodeParser {
         }
     }
 
+    /**
+     * 'put(requireNonNull(key))' with a 'K extends Enum&lt;K&gt; key': the erased call returns an Object which the compiler casts to the erasure of K.
+     * The source has no cast: a K is an Enum already.
+     */
+    private boolean isImplementationCastOfTypeVariable(Expression expression, Type castType) {
+        if (!(expression instanceof ClassFileMethodInvocationExpression call) || !(call.getType() instanceof GenericType returned) || returned.getDimension() != 0
+                || !(castType instanceof ObjectType objectType) || objectType.getDimension() != 0) {
+            return false;
+        }
+        // The variable which the call returns is one of the called method or of its class: it is not the one of the same name here
+        if (!Java5TypeParametersToTypeArgumentsBinder.declares(call.getTypeParameters(), returned.getName())) {
+            return false;
+        }
+        return typeOfTheArgumentsOf(call, returned) instanceof GenericType genericType && genericType.getDimension() == 0
+                && typeBounds.get(genericType.getName()) instanceof ObjectType bound
+                && bound.getInternalName().equals(objectType.getInternalName());
+    }
+
+    /**
+     * @return the type of all the arguments which give its value to the type variable of the call; null if there is none, if they differ, if one is not a
+     * variable (the type of 'supplier.get()' is still the unbound one of 'get'), or if another parameter could constrain the variable ('Supplier&lt;T&gt;',
+     * 'T[]', 'S extends T')
+     */
+    private static Type typeOfTheArgumentsOf(ClassFileMethodInvocationExpression call, GenericType typeVariable) {
+        BaseType parameterTypes = call.getParameterTypes();
+
+        if (parameterTypes == null) {
+            return null;
+        }
+        Iterator<Expression> arguments = call.getParameters().iterator();
+        Type type = null;
+
+        for (Type parameterType : parameterTypes) {
+            Expression argument = arguments.next();
+
+            if (typeVariable.equals(parameterType)) {
+                // Only the declared type of a variable is known here: those of the other expressions are not bound yet
+                if (!(argument instanceof ClassFileLocalVariableReferenceExpression) || type != null && !type.equals(argument.getType())) {
+                    return null;
+                }
+                type = argument.getType();
+            } else if (!parameterType.isPrimitiveType() && !(parameterType.getClass() == ObjectType.class && ((ObjectType) parameterType).getTypeArguments() == null)) {
+                return null;
+            }
+        }
+        return type;
+    }
+
     private ClassFileMethodDeclaration findLambdaMethod(String name, String descriptor) {
         for (ClassFileConstructorOrMethodDeclaration methodDeclaration : bodyDeclaration.getMethodDeclarations()) {
             if ((methodDeclaration.getFlags() & (ACC_SYNTHETIC|ACC_PRIVATE)) == (ACC_SYNTHETIC|ACC_PRIVATE) && methodDeclaration.getMethod().getName().equals(name) && methodDeclaration.getMethod().getSignature().equals(descriptor)) {
@@ -1825,6 +1877,7 @@ public class ByteCodeParser {
             String descriptor, int parameterCount) {
         if (cfmd.getStatements() == null) {
             cfmd.setCapturedParameterTypes(capturedParameterTypes(indyParameters, (cfmd.getFlags() & ACC_STATIC) == 0));
+            cfmd.inheritTypeBounds(typeBounds);
             CreateInstructionsVisitor createInstructionsVisitor = new CreateInstructionsVisitor(typeMaker);
             createInstructionsVisitor.createParametersVariablesAndStatements(cfmd, false);
         }

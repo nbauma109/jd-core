@@ -26,7 +26,9 @@ public class EcjSortedEntriesTest extends AbstractJdTest {
             printed = decompileSuccess(new ZipLoader(is), new NoLineNumberPrinter(), "org/jd/core/v1/stub/EcjSortedEntries");
         }
 
-        assertTrue(printed, printed.contains("Arrays.sort(entries, (Comparator)byText);"));
+        assertTrue(printed, printed.contains("Arrays.sort(local, (Comparator)comparator);"));
+        // the parameter has the type arguments of the signature: no cast
+        assertTrue(printed, printed.contains("Arrays.sort(entries, byText);"));
         // the array which has its type arguments is not cast
         assertTrue(printed, printed.contains("Arrays.sort(shared, BY_HASH);"));
         assertTrue(printed, CompilerUtil.compile("17", new InMemoryJavaSourceFileObject("org/jd/core/v1/stub/EcjSortedEntries", printed)));

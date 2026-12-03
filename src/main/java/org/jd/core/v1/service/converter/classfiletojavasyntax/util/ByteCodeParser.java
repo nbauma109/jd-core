@@ -1840,8 +1840,7 @@ public class ByteCodeParser {
         List<String> lambdaParameterNames = prepareLambdaParameterNames(cfmd.getFormalParameters(), parameterCount);
         // The captured variables and the parameters are renamed at once: the name which a variable takes can be the one which another leaves
         Map<String, String> lambdaVariableMapping = new HashMap<>();
-        BaseStatement lambdaStatements = prepareLambdaStatements(cfmd, indyParameters, parameterCount, lambdaParameterNames, methodReferenceWithReceiver,
-                lambdaVariableMapping);
+        BaseStatement lambdaStatements = prepareLambdaStatements(cfmd, indyParameters, parameterCount, methodReferenceWithReceiver, lambdaVariableMapping);
         lambdaVariableMapping.putAll(prepareUniqueLambdaParameterNames(lambdaParameterNames));
         if (!lambdaVariableMapping.isEmpty() && lambdaStatements != null) {
             renameLocalVariablesVisitor.init(lambdaVariableMapping, true);
@@ -2141,7 +2140,7 @@ public class ByteCodeParser {
     }
 
     private BaseStatement prepareLambdaStatements(ClassFileMethodDeclaration cfmd, BaseExpression indyParameters, int lambdaParameterCount,
-            List<String> lambdaParameterNames, boolean methodReferenceWithReceiver, Map<String, String> mapping) {
+            boolean methodReferenceWithReceiver, Map<String, String> mapping) {
         BaseFormalParameter formalParameters = cfmd.getFormalParameters();
         BaseStatement baseStatement = cfmd.getStatements();
         // (the first value which the call site passes to the method of a lambda which uses 'this' is this: the method has no parameter for it)

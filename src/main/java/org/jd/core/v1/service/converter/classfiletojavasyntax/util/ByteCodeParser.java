@@ -1829,7 +1829,8 @@ public class ByteCodeParser {
         if (!Java5TypeParametersToTypeArgumentsBinder.declares(call.getTypeParameters(), returned.getName())) {
             return false;
         }
-        return typeOfTheArgumentsOf(call, returned) instanceof GenericType genericType && typeBounds.get(genericType.getName()) instanceof ObjectType bound
+        return typeOfTheArgumentsOf(call, returned) instanceof GenericType genericType && genericType.getDimension() == 0
+                && typeBounds.get(genericType.getName()) instanceof ObjectType bound
                 && bound.getInternalName().equals(objectType.getInternalName());
     }
 

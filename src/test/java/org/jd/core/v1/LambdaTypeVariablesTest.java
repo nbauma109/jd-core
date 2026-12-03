@@ -59,6 +59,23 @@ public class LambdaTypeVariablesTest extends AbstractJdTest {
         assertTrue(printed, CompilerUtil.compile("17", new InMemoryJavaSourceFileObject(internalClassName, printed)));
     }
 
+    /** An array of 'K' is no 'Number': the cast checks the value (the '(Object)' of the source, which leaves no instruction, is not restored) */
+    @Test
+    public void testCastOfAnArrayOfABoundedTypeVariable() throws Exception {
+        String internalClassName = "lambda/CheckedArray";
+        String source = String.join("\n",
+                "package lambda;",
+                "import java.util.Objects;",
+                "public class CheckedArray {",
+                "    public static <K extends Number> Object checked(K[] values) {",
+                "        return (Number) (Object) Objects.requireNonNull(values);",
+                "    }",
+                "}");
+        String printed = decompileSuccess(RestoreMethodReferenceTest.compileForJava8("-g", Map.of(internalClassName, source)), new NoLineNumberPrinter(), internalClassName);
+
+        assertTrue(printed, printed.contains("(Number)Objects.requireNonNull(values)"));
+    }
+
     @Test
     public void testGenericVarargsOfTheEclipseCompiler() throws Exception {
         String printed;

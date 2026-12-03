@@ -1857,7 +1857,7 @@ public class ByteCodeParser {
                     return null;
                 }
                 type = argument.getType();
-            } else if (!parameterType.isPrimitiveType() && !(parameterType.getClass() == ObjectType.class && ((ObjectType) parameterType).getTypeArguments() == null)) {
+            } else if (!parameterType.isPrimitiveType() && ((parameterType.getClass() != ObjectType.class) || (((ObjectType) parameterType).getTypeArguments() != null))) {
                 return null;
             }
         }

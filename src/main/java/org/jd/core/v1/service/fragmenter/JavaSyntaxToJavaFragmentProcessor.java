@@ -9,6 +9,9 @@ package org.jd.core.v1.service.fragmenter;
 import org.jd.core.v1.api.loader.Loader;
 import org.jd.core.v1.model.javafragment.ImportsFragment;
 import org.jd.core.v1.model.javasyntax.CompilationUnit;
+import org.jd.core.v1.model.javasyntax.declaration.MethodDeclaration;
+import org.jd.core.v1.service.converter.classfiletojavasyntax.model.javasyntax.declaration.ClassFileMethodDeclaration;
+import org.jd.core.v1.service.converter.classfiletojavasyntax.util.OverrideMethodFinder;
 import org.jd.core.v1.model.javasyntax.expression.BinaryOperatorExpression;
 import org.jd.core.v1.model.javasyntax.type.BaseTypeArgument;
 import org.jd.core.v1.model.javasyntax.type.InnerObjectType;
@@ -40,7 +43,7 @@ public class JavaSyntaxToJavaFragmentProcessor {
         decompileContext.setMaxLineNumber(importsVisitor.getMaxLineNumber());
 
         CompilationUnitVisitor visitor = new ParenthesizingCompilationUnitVisitor(
-                loader, mainInternalTypeName, majorVersion, importsFragment);
+                loader, mainInternalTypeName, majorVersion, importsFragment, decompileContext.isRealignLineNumbers());
         visitor.setRealignLineNumbers(decompileContext.isRealignLineNumbers());
         visitor.visit(compilationUnit);
         decompileContext.setBody(visitor.getFragments());
@@ -48,11 +51,38 @@ public class JavaSyntaxToJavaFragmentProcessor {
 
     private static final class ParenthesizingCompilationUnitVisitor extends CompilationUnitVisitor {
         private final int majorVersion;
+        private final OverrideMethodFinder overrideMethodFinder;
+        private boolean printOverride;
 
         private ParenthesizingCompilationUnitVisitor(Loader loader, String mainInternalTypeName,
-                int majorVersion, ImportsFragment importsFragment) {
+                int majorVersion, ImportsFragment importsFragment, boolean realignLineNumbers) {
             super(loader, mainInternalTypeName, majorVersion, importsFragment);
             this.majorVersion = majorVersion;
+            this.overrideMethodFinder = majorVersion >= MAJOR_1_5 && !realignLineNumbers
+                    ? new OverrideMethodFinder(loader) : null;
+        }
+
+        @Override
+        public void visit(MethodDeclaration declaration) {
+            boolean previous = printOverride;
+            printOverride = overrideMethodFinder != null
+                    && declaration instanceof ClassFileMethodDeclaration method
+                    && overrideMethodFinder.overrides(method.getClassFile(), method.getMethod());
+            try {
+                super.visit(declaration);
+            } finally {
+                printOverride = previous;
+            }
+        }
+
+        @Override
+        protected void buildTokensForMethodAccessFlags(int flags) {
+            if (printOverride) {
+                tokens.add(newTextToken("@java.lang.Override"));
+                tokens.add(TextToken.SPACE);
+                printOverride = false;
+            }
+            super.buildTokensForMethodAccessFlags(flags);
         }
 
         @Override

@@ -1835,8 +1835,9 @@ public class ByteCodeParser {
     }
 
     /**
-     * @return the type of all the arguments which give its value to the type variable of the call; null if there is none, if they differ, or if another
-     * parameter could constrain the variable ('Supplier&lt;T&gt;', 'T[]', 'S extends T')
+     * @return the type of all the arguments which give its value to the type variable of the call; null if there is none, if they differ, if one is not a
+     * variable (the type of 'supplier.get()' is still the unbound one of 'get'), or if another parameter could constrain the variable ('Supplier&lt;T&gt;',
+     * 'T[]', 'S extends T')
      */
     private static Type typeOfTheArgumentsOf(ClassFileMethodInvocationExpression call, GenericType typeVariable) {
         BaseType parameterTypes = call.getParameterTypes();
@@ -1851,7 +1852,8 @@ public class ByteCodeParser {
             Expression argument = arguments.next();
 
             if (typeVariable.equals(parameterType)) {
-                if (type != null && !type.equals(argument.getType())) {
+                // Only the declared type of a variable is known here: those of the other expressions are not bound yet
+                if (!(argument instanceof ClassFileLocalVariableReferenceExpression) || type != null && !type.equals(argument.getType())) {
                     return null;
                 }
                 type = argument.getType();

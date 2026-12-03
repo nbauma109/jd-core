@@ -55,4 +55,9 @@ public class LambdaTypeVariables {
     public static <K extends Number> Object chosen(K key, Supplier<Object> supplier) {
         return (Number) choose(key, supplier);
     }
+
+    /** The 'T' of 'get' is not this one either: the cast checks the value */
+    public static <T extends Number> Object checkedResult(Supplier<Object> supplier) {
+        return (Number) Objects.requireNonNull(supplier.get());
+    }
 }

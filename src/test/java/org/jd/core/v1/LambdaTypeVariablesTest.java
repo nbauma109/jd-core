@@ -29,6 +29,7 @@ public class LambdaTypeVariablesTest extends AbstractJdTest {
         assertFalse(printed, printed.contains("(Enum)"));
         assertTrue(printed, printed.contains("K key = "));
         assertTrue(printed, printed.contains("K first = "));
+        assertTrue(printed, printed.contains("Objects.<Number>requireNonNull((Number)value)"));
         assertTrue(printed, CompilerUtil.compile("17", new InMemoryJavaSourceFileObject(internalClassName, printed)));
     }
 

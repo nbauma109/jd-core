@@ -777,7 +777,7 @@ public final class Java5TypeParametersToTypeArgumentsBinder extends AbstractType
         return receiver.isLocalVariableReferenceExpression() || receiver.isFieldReferenceExpression();
     }
 
-    private static boolean declares(BaseTypeParameter typeParameters, String identifier) {
+    static boolean declares(BaseTypeParameter typeParameters, String identifier) {
         if (typeParameters != null) {
             for (TypeParameter typeParameter : typeParameters) {
                 if (typeParameter.getIdentifier().equals(identifier)) {

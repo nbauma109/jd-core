@@ -1825,9 +1825,11 @@ public class ByteCodeParser {
                 || !(castType instanceof ObjectType objectType) || objectType.getDimension() != 0) {
             return false;
         }
-        Type variable = typeBounds.containsKey(returned.getName()) ? returned : typeOfTheArgumentsOf(call, returned);
-
-        return variable instanceof GenericType genericType && typeBounds.get(genericType.getName()) instanceof ObjectType bound
+        // The variable which the call returns is one of the called method or of its class: it is not the one of the same name here
+        if (!Java5TypeParametersToTypeArgumentsBinder.declares(call.getTypeParameters(), returned.getName())) {
+            return false;
+        }
+        return typeOfTheArgumentsOf(call, returned) instanceof GenericType genericType && typeBounds.get(genericType.getName()) instanceof ObjectType bound
                 && bound.getInternalName().equals(objectType.getInternalName());
     }
 

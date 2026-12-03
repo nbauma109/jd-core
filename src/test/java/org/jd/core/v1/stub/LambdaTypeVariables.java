@@ -40,4 +40,9 @@ public class LambdaTypeVariables {
             put(first);
         };
     }
+
+    /** The 'T' of 'requireNonNull' is not this one: the cast checks the value */
+    public static <T extends Number> Object checked(Object value) {
+        return (Number) Objects.requireNonNull(value);
+    }
 }

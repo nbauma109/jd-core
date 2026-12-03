@@ -61,6 +61,40 @@ public class LambdaTypeVariablesTest extends AbstractJdTest {
         assertTrue(printed, CompilerUtil.compile("17", new InMemoryJavaSourceFileObject(internalClassName, printed)));
     }
 
+    /** Without debug information, the captured 'Function&lt;T, K&gt;' still returns a 'K' in the lambda, which a 'List&lt;K&gt;' and the return need */
+    @Test
+    public void testCapturedGenericVariableWithoutDebugInformation() throws Exception {
+        String internalClassName = "lambda/CapturedWithoutDebugInformation";
+        String source = String.join("\n",
+                "package lambda;",
+                "import java.util.List;",
+                "import java.util.function.Consumer;",
+                "import java.util.function.Function;",
+                "import java.util.function.Supplier;",
+                "public class CapturedWithoutDebugInformation {",
+                "    public static <T, K extends Enum<K>> Consumer<T> add(Function<T, K> keyFunction, List<K> keys) {",
+                "        return input -> {",
+                "            K key = keyFunction.apply(input);",
+                "            keys.add(key);",
+                "            keys.add(key);",
+                "        };",
+                "    }",
+                "    public static <K extends Enum<K>> Supplier<K> logged(Supplier<K> supplier, List<Object> log) {",
+                "        return () -> {",
+                "            K key = supplier.get();",
+                "            log.add(key);",
+                "            return key;",
+                "        };",
+                "    }",
+                "}");
+        String printed = decompileSuccess(RestoreMethodReferenceTest.compileForJava8("-g:none", Map.of(internalClassName, source)), new NoLineNumberPrinter(), internalClassName);
+
+        assertFalse(printed, printed.contains("(Enum)"));
+        assertTrue(printed, printed.contains("K enum_ = paramFunction.apply("));
+        assertTrue(printed, printed.contains("K enum_ = paramSupplier.get();"));
+        assertTrue(printed, CompilerUtil.compile("17", new InMemoryJavaSourceFileObject(internalClassName, printed)));
+    }
+
     /** An array of 'K' is no 'Number': the cast checks the value (the '(Object)' of the source, which leaves no instruction, is not restored) */
     @Test
     public void testCastOfAnArrayOfABoundedTypeVariable() throws Exception {

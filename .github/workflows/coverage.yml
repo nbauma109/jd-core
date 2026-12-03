@@ -66,7 +66,8 @@ jobs:
           name: coverage-other-tests
           path: target/site/jacoco/jacoco.xml
           if-no-files-found: error
-          retention-days: 1
+          # Failed jobs can be rerun for 30 days: the reports of the jobs which succeeded are needed then
+          retention-days: 30
           overwrite: true
 
   jarfile-to-java-source-tests:
@@ -162,7 +163,8 @@ jobs:
           name: coverage-${{ matrix.testMethod }}
           path: target/site/jacoco/jacoco.xml
           if-no-files-found: error
-          retention-days: 1
+          # Failed jobs can be rerun for 30 days: the reports of the jobs which succeeded are needed then
+          retention-days: 30
           overwrite: true
 
   # Codecov gives its verdict on what it has received: the reports of all the test jobs are sent in one upload, once they have all succeeded.
@@ -185,8 +187,19 @@ jobs:
       - name: List the coverage reports
         id: reports
         run: |
-          files="$(find target/coverage-reports -name jacoco.xml | sort | paste -sd, -)"
-          tr , '\n' <<< "${files}"
+          set -euo pipefail
+
+          methods="$(yq '.jobs.jarfile-to-java-source-tests.strategy.matrix.testMethod[]' .github/workflows/coverage.yml)"
+          files=""
+          for name in other-tests ${methods}; do
+            report="target/coverage-reports/coverage-${name}/jacoco.xml"
+            if [[ ! -f "${report}" ]]; then
+              echo "::error::The coverage report of ${name} is missing: rerun all the jobs."
+              exit 1
+            fi
+            echo "${report}"
+            files="${files:+${files},}${report}"
+          done
           echo "files=${files}" >> "$GITHUB_OUTPUT"
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@v7

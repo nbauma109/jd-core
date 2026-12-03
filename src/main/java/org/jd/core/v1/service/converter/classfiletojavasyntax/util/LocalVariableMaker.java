@@ -344,7 +344,7 @@ public class LocalVariableMaker {
                     && parameterType instanceof ObjectType objectParameterType && capturedType != null
                     && capturedType.getDimension() == objectParameterType.getDimension()
                     && capturedType instanceof ObjectType capturedObjectType
-                    && isNeededTypeArguments(capturedObjectType, withoutDebugInformation) && objectParameterType.getTypeArguments() == null
+                    && isNeededTypeArguments(capturedObjectType, withoutDebugInformation)
                     && capturedObjectType.getInternalName().equals(objectParameterType.getInternalName())) {
                 objectLocalVariable.setType(typeBounds, capturedType);
             }

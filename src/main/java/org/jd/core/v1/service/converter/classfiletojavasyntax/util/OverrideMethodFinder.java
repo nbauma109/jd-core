@@ -44,10 +44,6 @@ public final class OverrideMethodFinder {
                 || owner.getMajorVersion() < Const.MAJOR_1_5 || owner.isAnnotation()) {
             return false;
         }
-        // Java 5 does not allow Override on a method implementing only an interface.
-        if (owner.getMajorVersion() == Const.MAJOR_1_5) {
-            return false;
-        }
         return inherited.computeIfAbsent(owner.getInternalTypeName(), name -> inheritedMethods(owner))
                 .contains(key(method));
     }
@@ -56,16 +52,19 @@ public final class OverrideMethodFinder {
         Set<String> signatures = new HashSet<>();
         Set<String> visited = new HashSet<>();
         String ownerPackage = InheritedMethodFinder.packageOf(owner.getInternalTypeName());
-        if (owner.getSuperclassNameIndex() != 0) {
-            collect(owner.getSuperTypeName(), ownerPackage, true, signatures, visited);
+        boolean includeInterfaces = owner.getMajorVersion() > Const.MAJOR_1_5;
+        if (!owner.isInterface() && owner.getSuperclassNameIndex() != 0) {
+            collect(owner.getSuperTypeName(), ownerPackage, true, includeInterfaces, signatures, visited);
         }
-        for (String parent : owner.getInterfaceTypeNames()) {
-            collect(parent, ownerPackage, false, signatures, visited);
+        if (includeInterfaces) {
+            for (String parent : owner.getInterfaceTypeNames()) {
+                collect(parent, ownerPackage, false, true, signatures, visited);
+            }
         }
         return signatures;
     }
 
-    private void collect(String name, String ownerPackage, boolean samePackageChain,
+    private void collect(String name, String ownerPackage, boolean samePackageChain, boolean includeInterfaces,
             Set<String> signatures, Set<String> visited) {
         boolean samePackage = samePackageChain && ownerPackage.equals(InheritedMethodFinder.packageOf(name));
         if (!visited.add(name + ':' + samePackage)) {
@@ -78,10 +77,12 @@ public final class OverrideMethodFinder {
             }
         }
         if (parent.superclass() != null) {
-            collect(parent.superclass(), ownerPackage, samePackage, signatures, visited);
+            collect(parent.superclass(), ownerPackage, samePackage, includeInterfaces, signatures, visited);
         }
-        for (String superInterface : parent.interfaces()) {
-            collect(superInterface, ownerPackage, false, signatures, visited);
+        if (includeInterfaces) {
+            for (String superInterface : parent.interfaces()) {
+                collect(superInterface, ownerPackage, false, true, signatures, visited);
+            }
         }
     }
 

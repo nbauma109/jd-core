@@ -1838,12 +1838,12 @@ public class ByteCodeParser {
             return arrayConstructorReference;
         }
         List<String> lambdaParameterNames = prepareLambdaParameterNames(cfmd.getFormalParameters(), parameterCount);
-        BaseStatement lambdaStatements = prepareLambdaStatements(
-                cfmd.getFormalParameters(), indyParameters, cfmd.getStatements(), parameterCount, lambdaParameterNames, methodReferenceWithReceiver,
-                (cfmd.getFlags() & ACC_STATIC) == 0);
-        Map<String, String> lambdaParameterMapping = prepareUniqueLambdaParameterNames(lambdaParameterNames);
-        if (!lambdaParameterMapping.isEmpty() && lambdaStatements != null) {
-            renameLocalVariablesVisitor.init(lambdaParameterMapping, true);
+        // The captured variables and the parameters are renamed at once: the name which a variable takes can be the one which another leaves
+        Map<String, String> lambdaVariableMapping = new HashMap<>();
+        BaseStatement lambdaStatements = prepareLambdaStatements(cfmd, indyParameters, parameterCount, methodReferenceWithReceiver, lambdaVariableMapping);
+        lambdaVariableMapping.putAll(prepareUniqueLambdaParameterNames(lambdaParameterNames));
+        if (!lambdaVariableMapping.isEmpty() && lambdaStatements != null) {
+            renameLocalVariablesVisitor.init(lambdaVariableMapping, true);
             lambdaStatements.accept(renameLocalVariablesVisitor);
         }
         // The invokedynamic call site's own "returned type" is the functional interface itself
@@ -2139,77 +2139,52 @@ public class ByteCodeParser {
         return stored;
     }
 
-    private BaseStatement prepareLambdaStatements(BaseFormalParameter formalParameters, BaseExpression indyParameters,
-            BaseStatement baseStatement, int lambdaParameterCount, List<String> lambdaParameterNames, boolean methodReferenceWithReceiver,
-            boolean capturesThis) {
+    private BaseStatement prepareLambdaStatements(ClassFileMethodDeclaration cfmd, BaseExpression indyParameters, int lambdaParameterCount,
+            boolean methodReferenceWithReceiver, Map<String, String> mapping) {
+        BaseFormalParameter formalParameters = cfmd.getFormalParameters();
+        BaseStatement baseStatement = cfmd.getStatements();
         // (the first value which the call site passes to the method of a lambda which uses 'this' is this: the method has no parameter for it)
-        int thisCount = capturesThis ? 1 : 0;
+        int thisCount = (cfmd.getFlags() & ACC_STATIC) == 0 ? 1 : 0;
         if (baseStatement != null && formalParameters != null && !Utils.isEmpty(indyParameters)
                 && indyParameters.size() - thisCount <= formalParameters.size()) {
-            Map<String, String> mapping = new HashMap<>();
             Map<AbstractLocalVariable, Expression> unnamedCaptures = new HashMap<>();
             int capturedParameterCount = Math.max(0, formalParameters.size() - lambdaParameterCount);
             int mappingCount = Math.min(capturedParameterCount, indyParameters.size() - thisCount);
             DefaultList<FormalParameter> formalParameterList = formalParameters.getList();
-            Set<String> capturedFormalParameterNames = new HashSet<>();
-
-            for (int i = 0; i < capturedParameterCount; i++) {
-                String capturedName = formalParameterList.get(i).getName();
-                if (capturedName != null) {
-                    capturedFormalParameterNames.add(capturedName);
-                }
-            }
 
             for (int i = 0; i < mappingCount; i++) {
                 Expression expression = indyParameters.isList() ? indyParameters.getList().get(i + thisCount) : indyParameters.getFirst();
-                FormalParameter formalParameter = formalParameterList.get(i);
-                if (!expression.isLocalVariableReferenceExpression()) {
-                    if (methodReferenceWithReceiver && formalParameter instanceof ClassFileFormalParameter classFileFormalParameter) {
-                        // 'Bag.make()::add': the receiver, which is evaluated once, is only known to the lambda as 'rec$'
-                        unnamedCaptures.put(classFileFormalParameter.getLocalVariable(), expression);
-                    }
-                    continue;
-                }
-                if (formalParameter instanceof ClassFileFormalParameter classFileFormalParameter) {
-                    AbstractLocalVariable localVariable = classFileFormalParameter.getLocalVariable();
-                    if (!localVariable.isAssignableFrom(typeBounds, expression.getType())) {
-                        continue;
-                    }
-                }
-                String formalParameterName = formalParameter.getName();
-                if (formalParameterName != null
-                        && lambdaParameterNames != null
-                        && lambdaParameterNames.contains(formalParameterName)) {
-                    continue;
-                }
-                String newName = expression.getName();
-                if (newName == null && formalParameter instanceof ClassFileFormalParameter classFileFormalParameter) {
-                    // The captured variable is not named yet (a synthetic temporary of javac, as 'rec$' of 'bag::add'): refer to it by the variable
-                    unnamedCaptures.put(classFileFormalParameter.getLocalVariable(), expression);
-                    continue;
-                }
-                if (formalParameterName != null
-                        && newName != null
-                        && !formalParameterName.equals(newName)
-                        && capturedFormalParameterNames.contains(newName)) {
-                    // Avoid ambiguous swaps across captured parameters (can corrupt nested lambda captures).
-                    continue;
-                }
-                if (formalParameterName != null && newName != null && !formalParameterName.equals(newName)) {
-                    mapping.put(formalParameterName, newName);
+                ClassFileFormalParameter formalParameter = (ClassFileFormalParameter) formalParameterList.get(i);
+                if (expression.isLocalVariableReferenceExpression()) {
+                    mapCapturedVariable(formalParameter, expression, mapping, unnamedCaptures);
+                } else if (methodReferenceWithReceiver) {
+                    // 'Bag.make()::add': the receiver, which is evaluated once, is only known to the lambda as 'rec$'
+                    unnamedCaptures.put(formalParameter.getLocalVariable(), expression);
                 }
             }
 
-            if (!mapping.isEmpty()) {
-                renameLocalVariablesVisitor.init(mapping, true);
-                baseStatement.accept(renameLocalVariablesVisitor);
-            }
             if (!unnamedCaptures.isEmpty()) {
                 baseStatement.accept(new ReplaceLocalVariableVisitor(unnamedCaptures));
             }
         }
 
         return baseStatement;
+    }
+
+    /** The parameter of the method of the lambda which holds a captured variable takes the name of this variable */
+    private void mapCapturedVariable(ClassFileFormalParameter formalParameter, Expression captured, Map<String, String> mapping,
+            Map<AbstractLocalVariable, Expression> unnamedCaptures) {
+        AbstractLocalVariable localVariable = formalParameter.getLocalVariable();
+        if (!localVariable.isAssignableFrom(typeBounds, captured.getType())) {
+            return;
+        }
+        String newName = captured.getName();
+        if (newName == null) {
+            // The captured variable is not named yet (a synthetic temporary of javac, as 'rec$' of 'bag::add'): refer to it by the variable
+            unnamedCaptures.put(localVariable, captured);
+        } else if (formalParameter.getName() != null && !newName.equals(formalParameter.getName())) {
+            mapping.put(formalParameter.getName(), newName);
+        }
     }
 
     private static boolean stackContainsFieldReference(DefaultStack<Expression> stack, FieldReferenceExpression fr) {

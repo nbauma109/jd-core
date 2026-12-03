@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2008, 2019 Emmanuel Dupuy.
+ * Copyright (c) 2026 Nicolas Baumann (@nbauma109), with Claude Sonnet 5.5.
  * This project is distributed under the GPLv3 license.
  * This is a Copyleft license that gives the user the right to use,
  * copy and modify the code freely for non-commercial purposes.
@@ -31,21 +32,28 @@ import org.jd.core.v1.model.javasyntax.type.Types;
 import org.jd.core.v1.model.javasyntax.type.WildcardExtendsTypeArgument;
 import org.jd.core.v1.model.javasyntax.type.WildcardSuperTypeArgument;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.model.javasyntax.expression.ClassFileLocalVariableReferenceExpression;
+import org.jd.core.v1.service.converter.classfiletojavasyntax.model.localvariable.AbstractLocalVariable;
 
 import java.util.ArrayDeque;
+import java.util.Collections;
 import java.util.Deque;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 public class RenameLocalVariablesVisitor extends AbstractJavaSyntaxVisitor {
     private Map<String, String> nameMapping;
     private int lambdaDepth;
     private final Deque<List<String>> lambdaParameterNames = new ArrayDeque<>();
+    // A variable is renamed once: the new name of one can be the old name of another ('b' to 'a', 'c' to 'b')
+    private final Set<AbstractLocalVariable> renamedVariables = Collections.newSetFromMap(new IdentityHashMap<>());
 
     public void init(Map<String, String> nameMapping, boolean visitingLambda) {
         this.nameMapping = nameMapping;
         this.lambdaDepth = visitingLambda ? 1 : 0;
         this.lambdaParameterNames.clear();
+        this.renamedVariables.clear();
     }
 
     @Override
@@ -84,7 +92,7 @@ public class RenameLocalVariablesVisitor extends AbstractJavaSyntaxVisitor {
 
             String newName = nameMapping.get(oldName);
 
-            if (newName != null) {
+            if (newName != null && renamedVariables.add(lvre.getLocalVariable())) {
                 lvre.getLocalVariable().setName(newName);
             }
         }

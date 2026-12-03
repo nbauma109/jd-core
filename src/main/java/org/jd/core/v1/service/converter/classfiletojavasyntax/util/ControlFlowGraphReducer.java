@@ -467,7 +467,7 @@ public abstract class ControlFlowGraphReducer {
      * 'if (c) yield a;' in a loop, before a 'continue' or a 'break' of it: the code which consumes the value of the switch is not a part of the 'if', even when
      * this jump is the only one which reaches it yet.
      */
-    private static boolean isValueJumpBeforeAnExit(BasicBlock next, BasicBlock branch) {
+    static boolean isValueJumpBeforeAnExit(BasicBlock next, BasicBlock branch) {
         return next.getType() == TYPE_GOTO_IN_TERNARY_OPERATOR && next.getPredecessors().size() == 1
                 && branch.matchType(TYPE_LOOP_START|TYPE_LOOP_CONTINUE|TYPE_LOOP_END);
     }

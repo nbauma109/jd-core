@@ -1403,7 +1403,7 @@ public class StatementMaker {
             int depth = stack.size();
             Statements subStatements = makeSubStatements(watchdog, basicBlock.getSub1(), statements, jumps);
             // 'if (c) { ...; yield a; } yield b;': the branch of an 'if' without 'else' which leaves a value jumps with it to the end of the switch
-            if (stack.size() == depth + 1 && endsWithValueJump(basicBlock.getSub1())) {
+            if (isLeftForTheJump(stack.size() - depth, basicBlock.getSub1())) {
                 subStatements.add(new ReturnExpressionStatement(stack.pop()));
             }
             boolean thenExitsLoop = !subStatements.isEmpty()
@@ -1452,8 +1452,12 @@ public class StatementMaker {
         }
     }
 
-    /** @return true if the sequence of blocks ends with a jump which takes a value to the code which consumes it */
-    private static boolean endsWithValueJump(BasicBlock first) {
+    /** @return true if the sequence of blocks has pushed one value, and ends with a jump which takes it to the code which consumes it */
+    static boolean isLeftForTheJump(int pushedValues, BasicBlock first) {
+        if (pushedValues != 1) {
+            return false;
+        }
+
         BasicBlock block = first;
 
         while (block.getType() != TYPE_GOTO_IN_TERNARY_OPERATOR && block.matchType(GROUP_SINGLE_SUCCESSOR)) {

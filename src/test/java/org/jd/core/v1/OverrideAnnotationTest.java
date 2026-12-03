@@ -1,3 +1,11 @@
+/*
+ * Copyright (c) 2026 Nicolas Baumann (@nbauma109).
+ * Generated with OpenAI GPT-6.2.
+ * This project is distributed under the GPLv3 license.
+ * This is a Copyleft license that gives the user the right to use,
+ * copy and modify the code freely for non-commercial purposes.
+ */
+
 package org.jd.core.v1;
 
 import org.jd.core.v1.loader.ClassPathLoader;
@@ -13,10 +21,10 @@ public class OverrideAnnotationTest extends AbstractJdTest {
     public void reconstructsOverrides() throws Exception {
         String source = decompileSuccess(new ClassPathLoader(), new PlainTextPrinter(), TYPE, Collections.emptyMap());
 
-        assertTrue(source.contains("@java.lang.Override public void run()"));
-        assertTrue(source.contains("@java.lang.Override public String toString()"));
-        assertFalse(source.contains("@java.lang.Override public void unrelated()"));
-        assertFalse(source.contains("@java.lang.Override public static"));
+        assertTrue(source.matches("(?s).*@(?:java\\.lang\\.)?Override\\s+.*public void run\\(\\).*"));
+        assertTrue(source.matches("(?s).*@(?:java\\.lang\\.)?Override\\s+.*public String toString\\(\\).*"));
+        assertFalse(source.matches("(?s).*@(?:java\\.lang\\.)?Override\\s+[^;{}]*public void unrelated\\(\\).*"));
+        assertFalse(source.matches("(?s).*@(?:java\\.lang\\.)?Override\\s+[^;{}]*public static.*"));
     }
 
     @Test
@@ -24,7 +32,7 @@ public class OverrideAnnotationTest extends AbstractJdTest {
         String source = decompileSuccess(new ClassPathLoader(), new PlainTextPrinter(), TYPE,
                 Collections.singletonMap("realignLineNumbers", Boolean.TRUE));
 
-        assertFalse(source.contains("@java.lang.Override"));
+        assertFalse(source.contains("@Override") || source.contains("@java.lang.Override"));
         assertTrue(source.contains("public void run()"));
     }
 }

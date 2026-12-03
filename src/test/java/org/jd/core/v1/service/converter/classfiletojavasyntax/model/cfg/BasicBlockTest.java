@@ -1,3 +1,9 @@
+/*
+ * Copyright (c) 2026 Nicolas Baumann (@nbauma109), with Claude Sonnet 5.5.
+ * This project is distributed under the GPLv3 license.
+ * This is a Copyleft license that gives the user the right to use,
+ * copy and modify the code freely for non-commercial purposes.
+ */
 package org.jd.core.v1.service.converter.classfiletojavasyntax.model.cfg;
 
 import org.apache.bcel.classfile.Attribute;
@@ -6,6 +12,8 @@ import org.apache.bcel.classfile.Constant;
 import org.apache.bcel.classfile.ConstantPool;
 import org.apache.bcel.classfile.Method;
 import org.junit.Test;
+
+import java.util.Set;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
@@ -24,6 +32,22 @@ public class BasicBlockTest {
         byte[] bytecode = {};
         byte[] expected = {};
         testFlip(bytecode, expected);
+    }
+
+    @Test
+    public void testReplaceSeveralBlocks() {
+        ControlFlowGraph cfg = new ControlFlowGraph(null);
+        BasicBlock block = cfg.newBasicBlock(BasicBlock.TYPE_CONDITIONAL_BRANCH, 0, 1);
+        BasicBlock first = cfg.newBasicBlock(1, 2);
+        BasicBlock second = cfg.newBasicBlock(2, 3);
+        BasicBlock loop = cfg.newBasicBlock(BasicBlock.TYPE_LOOP, 1, 3);
+        block.setNext(first);
+        block.setBranch(second);
+        block.getPredecessors().add(second);
+        block.replace(Set.of(first, second), loop);
+        assertEquals(loop, block.getNext());
+        assertEquals(loop, block.getBranch());
+        assertEquals(Set.of(loop), block.getPredecessors());
     }
 
     private static void testFlip(byte[] bytecode, byte[] expected) {

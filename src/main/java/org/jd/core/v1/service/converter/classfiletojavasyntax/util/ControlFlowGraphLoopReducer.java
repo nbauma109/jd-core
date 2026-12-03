@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2008-2019 Emmanuel Dupuy.
+ * Copyright (c) 2026 Nicolas Baumann (@nbauma109), with Claude Sonnet 5.5.
  * This project is distributed under the GPLv3 license.
  * This is a Copyleft license that gives the user the right to use,
  * copy and modify the code freely for non-commercial purposes.
@@ -1094,6 +1095,7 @@ public final class ControlFlowGraphLoopReducer {
         // Recheck 'end' block
         end = recheckEndBlock(loop, start, members, end);
         end = preferTheExitWhichTheCodeFollows(loop, loops, end);
+        BasicBlock consumer = removeTheConsumerOfTheValueOfASwitch(members, end);
 
         // The code which follows an enclosing loop is reached by a 'break' of that loop, even when it is reached from this loop only
         Set<BasicBlock> endsOfEnclosingLoops = endsOfEnclosingLoops(loop, loops);
@@ -1126,7 +1128,7 @@ public final class ControlFlowGraphLoopReducer {
                     member.setNext(LOOP_START);
                 } else if (bb == end) {
                     member.setNext(LOOP_END);
-                } else if (!members.contains(bb) && (bb.getPredecessors().size() > 1 || endsOfEnclosingLoops.contains(bb))) {
+                } else if (bb != consumer && !members.contains(bb) && (bb.getPredecessors().size() > 1 || endsOfEnclosingLoops.contains(bb))) {
                     member.setNext(bb.getControlFlowGraph().newJumpBasicBlock(member, bb));
                 }
             } else if (member.getType() == TYPE_CONDITIONAL_BRANCH) {
@@ -1186,6 +1188,21 @@ public final class ControlFlowGraphLoopReducer {
         loopBB.setToOffset(toOffset);
 
         return loopBB;
+    }
+
+    /**
+     * 'yield' in a loop of a rule of a switch expression, and another one after the loop: both jumps go with their value to the code which consumes the
+     * value of the switch, which is not a part of the loop, even when the Eclipse compiler writes the first one before the condition of the loop.
+     *
+     * @return that code, which is removed from the members; null if the loop is not followed by such a jump to one of them
+     */
+    private static BasicBlock removeTheConsumerOfTheValueOfASwitch(Set<BasicBlock> members, BasicBlock end) {
+        if (end.getType() != TYPE_GOTO_IN_TERNARY_OPERATOR) {
+            return null;
+        }
+        BasicBlock consumer = end.getNext();
+
+        return members.remove(consumer) ? consumer : null;
     }
 
     public static void reduce(ControlFlowGraph cfg) {

@@ -37,6 +37,8 @@ public class WatchDogTest {
         assertEquals(1, watchdog.snapshot().size());
     }
 
+    // the contract of equals is under test: a link equals itself, and no object of another class
+    @SuppressWarnings({"java:S5863", "java:S5845"})
     @Test
     public void testLinks() {
         WatchDog.Link link = new WatchDog.Link(parent, child);

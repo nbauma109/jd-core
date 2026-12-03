@@ -35,7 +35,7 @@ public class EcjYieldInLoopTest extends AbstractJdTest {
         assertTrue(printed, source.contains("if (id == 3 && items.isEmpty()) yield 7; for ("));
         assertTrue(printed, source.contains("yield (Integer)supplier.get() + marker.toString().length(); } yield 0;"));
         assertFalse(printed, source.contains("throw null"));
-        // 'first': 'if (...) yield "ten";' ends before the loop goes on, and the code which follows the switch is kept
+        // in the method 'first', the conditional yield of the inner loop ends before the loop goes on, and the code which follows the switch is kept
         assertTrue(printed, source.contains("for (Integer item : items) { if (item == 10) yield \"ten\"; } yield type; } yield null;"));
         assertTrue(printed, source.contains("if (result != null) return result; }"));
         // the value which follows the loop in 'name' is not lost: the code which the rules share is not a part of the loop

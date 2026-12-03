@@ -1402,7 +1402,7 @@ public class StatementMaker {
             Expression cond = stack.pop();
             int depth = stack.size();
             Statements subStatements = makeSubStatements(watchdog, basicBlock.getSub1(), statements, jumps);
-            // 'if (c) { ...; yield a; } yield b;': the branch of an 'if' without 'else' which leaves a value jumps with it to the end of the switch
+            // The branch of an 'if' without 'else' which leaves a value jumps with it to the end of the switch: the value is yielded by the branch
             if (isLeftForTheJump(stack.size() - depth, basicBlock.getSub1())) {
                 subStatements.add(new ReturnExpressionStatement(stack.pop()));
             }

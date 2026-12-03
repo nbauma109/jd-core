@@ -10,25 +10,29 @@ package org.jd.core.v1;
 
 import org.jd.core.v1.loader.ClassPathLoader;
 import org.jd.core.v1.printer.PlainTextPrinter;
-import org.junit.Test;
 
 import java.util.Collections;
+import java.util.regex.Pattern;
 
 public class OverrideAnnotationTest extends AbstractJdTest {
     private static final String TYPE = "org/jd/core/v1/stub/OverrideAnnotationSample";
 
-    @Test
-    public void reconstructsOverrides() throws Exception {
+    public void testReconstructsOverrides() throws Exception {
         String source = decompileSuccess(new ClassPathLoader(), new PlainTextPrinter(), TYPE, Collections.emptyMap());
 
-        assertTrue(source.matches("(?s).*@(?:java\\.lang\\.)?Override\\s+.*public void run\\(\\).*"));
-        assertTrue(source.matches("(?s).*@(?:java\\.lang\\.)?Override\\s+.*public String toString\\(\\).*"));
-        assertFalse(source.matches("(?s).*@(?:java\\.lang\\.)?Override\\s+[^;{}]*public void unrelated\\(\\).*"));
-        assertFalse(source.matches("(?s).*@(?:java\\.lang\\.)?Override\\s+[^;{}]*public static.*"));
+        assertOverride(source, "public void run()", true);
+        assertOverride(source, "public String toString()", true);
+        assertOverride(source, "public void unrelated()", false);
+        assertOverride(source, "public static void staticMethod()", false);
     }
 
-    @Test
-    public void preservesRealignedOutput() throws Exception {
+    private static void assertOverride(String source, String declaration, boolean expected) {
+        String unnumbered = source.replaceAll("(?m)^/\\*[^\\n]*?\\*/\\s*", "");
+        Pattern pattern = Pattern.compile("@(?:java\\.lang\\.)?Override\\s+" + Pattern.quote(declaration));
+        assertEquals(declaration, expected, pattern.matcher(unnumbered).find());
+    }
+
+    public void testPreservesRealignedOutput() throws Exception {
         String source = decompileSuccess(new ClassPathLoader(), new PlainTextPrinter(), TYPE,
                 Collections.singletonMap("realignLineNumbers", Boolean.TRUE));
 

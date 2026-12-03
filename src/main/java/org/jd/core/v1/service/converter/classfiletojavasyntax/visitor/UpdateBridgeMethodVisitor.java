@@ -118,6 +118,11 @@ public class UpdateBridgeMethodVisitor extends AbstractUpdateExpressionVisitor {
         if (exp.isFieldReferenceExpression()) {
             FieldReferenceExpression fre = getFieldReferenceExpression(exp);
 
+            if (isOuterInstance(fre)) {
+                // 'return x0.this$0' of the Eclipse compiler, whose argument is an instance of the class which declares the accessor: 'Outer.this'
+                return new FieldReferenceExpression(mie1.getLineNumber(), fre.getType(), fre.getExpression(), fre.getInternalTypeName(), fre.getName(), fre.getDescriptor());
+            }
+
             expression = parameterTypesCount == 0 ? atCallSite(fre.getExpression(), mie1) : receiverOfInheritedField(mie1.getParameters().getFirst(), fre.getInternalTypeName());
 
             return new FieldReferenceExpression(mie1.getLineNumber(), fre.getType(), expression, fre.getInternalTypeName(), fre.getName(), fre.getDescriptor());
@@ -190,6 +195,11 @@ public class UpdateBridgeMethodVisitor extends AbstractUpdateExpressionVisitor {
         }
 
         return expression;
+    }
+
+    /** @return true for 'Outer.this': the accessor which returns it reads the field of the outer instance of its argument */
+    private static boolean isOuterInstance(FieldReferenceExpression expression) {
+        return "this".equals(expression.getName());
     }
 
     private Expression restoreBoundMethodReference(ClassFileMethodReferenceExpression reference) {
@@ -345,6 +355,9 @@ public class UpdateBridgeMethodVisitor extends AbstractUpdateExpressionVisitor {
                     return fre.getExpression() != null && fre.getExpression().isObjectTypeReferenceExpression();
                 }
                 if (parameterTypesCount == 1) {
+                    if (isOuterInstance(fre)) {
+                        return true;
+                    }
                     return fre.getExpression() == null || checkLocalVariableReference(fre.getExpression(), 0);
                 }
             } else if (exp.isMethodInvocationExpression()) {

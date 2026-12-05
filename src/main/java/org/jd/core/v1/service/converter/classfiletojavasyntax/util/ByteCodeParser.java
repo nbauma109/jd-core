@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2008, 2019 Emmanuel Dupuy.
+ * Copyright (c) 2026 Nicolas Baumann (@nbauma109), with Claude Sonnet 5.5.
  * This project is distributed under the GPLv3 license.
  * This is a Copyleft license that gives the user the right to use,
  * copy and modify the code freely for non-commercial purposes.
@@ -916,6 +917,10 @@ public class ByteCodeParser {
                                     typeParametersToTypeArgumentsBinder.updateNewExpression((ClassFileNewExpression)expression1, descriptor, methodTypes, parameters);
                                     if (((ClassFileNewExpression)expression1).getBodyDeclaration() != null) {
                                         anonymousClassEndOffsets.put(expression1, offset);
+                                    }
+                                    // The Eclipse compiler does not duplicate an object which nothing uses: its creation is a statement
+                                    if (stack.isEmpty() || stack.peek() != expression1) {
+                                        statements.add(new ExpressionStatement(expression1));
                                     }
                                 } else if (ot.getDescriptor().equals(expression1.getType().getDescriptor())) {
                                     statements.add(new ExpressionStatement(typeParametersToTypeArgumentsBinder.newConstructorInvocationExpression(lineNumber, ot, descriptor, methodTypes, parameters)));

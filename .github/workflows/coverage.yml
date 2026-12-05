@@ -90,6 +90,7 @@ jobs:
           - testCommonsNet
           - testCommonsText
           - testDiskLruCache
+          - testECJ
           - testGson
           - testJacksonCore
           - testJacksonDatabind

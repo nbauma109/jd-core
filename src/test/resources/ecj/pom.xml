@@ -1,0 +1,134 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Copyright (c) 2026 Nicolas Baumann (@nbauma109), with Claude Sonnet 5.5.
+  This project is distributed under the GPLv3 license.
+  This is a Copyleft license that gives the user the right to use,
+  copy and modify the code freely for non-commercial purposes.
+
+  The build of ECJ in JarFileToJavaSourceTest. Upstream builds it with Tycho, as an Eclipse plugin: this is a plain Maven build of
+  the sources which the test writes, with the compiler tests of the repository of ECJ.
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>org.jd.core.test</groupId>
+  <artifactId>decompiled-ecj</artifactId>
+  <version>1</version>
+
+  <properties>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <!-- set by the test: the compiler tests of the repository, the released classes which are kept, and a copy of
+         org.eclipse.jdt.core without its signature, which the unsigned classes of the same packages require -->
+    <tests.dir/>
+    <released.jar/>
+    <jdtcore.unsigned.jar/>
+  </properties>
+
+  <dependencies>
+    <dependency>
+      <groupId>org.jd.core.test</groupId>
+      <artifactId>released-ecj</artifactId>
+      <version>1</version>
+      <scope>system</scope>
+      <systemPath>${released.jar}</systemPath>
+    </dependency>
+    <dependency>
+      <groupId>org.eclipse.jdt</groupId>
+      <artifactId>org.eclipse.jdt.core</artifactId>
+      <version>3.44.0</version>
+      <exclusions>
+        <exclusion>
+          <groupId>org.eclipse.jdt</groupId>
+          <artifactId>ecj</artifactId>
+        </exclusion>
+      </exclusions>
+    </dependency>
+    <dependency>
+      <groupId>org.apache.ant</groupId>
+      <artifactId>ant</artifactId>
+      <version>1.10.15</version>
+    </dependency>
+    <dependency>
+      <groupId>org.eclipse.jdt</groupId>
+      <artifactId>org.eclipse.jdt.debug</artifactId>
+      <version>3.24.0</version>
+      <scope>test</scope>
+      <exclusions>
+        <exclusion>
+          <groupId>org.eclipse.jdt</groupId>
+          <artifactId>ecj</artifactId>
+        </exclusion>
+      </exclusions>
+    </dependency>
+    <dependency>
+      <groupId>org.eclipse.jdt</groupId>
+      <artifactId>org.eclipse.jdt.annotation</artifactId>
+      <version>2.4.0</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>junit</groupId>
+      <artifactId>junit</artifactId>
+      <version>4.13.2</version>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <testSourceDirectory>${tests.dir}/src</testSourceDirectory>
+    <testResources>
+      <testResource>
+        <directory>${tests.dir}/src</directory>
+        <excludes>
+          <exclude>**/*.java</exclude>
+        </excludes>
+      </testResource>
+    </testResources>
+    <plugins>
+      <plugin>
+        <groupId>org.codehaus.mojo</groupId>
+        <artifactId>build-helper-maven-plugin</artifactId>
+        <version>3.6.0</version>
+        <executions>
+          <execution>
+            <phase>generate-test-sources</phase>
+            <goals>
+              <goal>add-test-source</goal>
+            </goals>
+            <configuration>
+              <sources>
+                <source>${project.basedir}/stubs</source>
+              </sources>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+      <plugin>
+        <artifactId>maven-compiler-plugin</artifactId>
+        <version>3.13.0</version>
+        <configuration>
+          <release>17</release>
+          <testRelease>21</testRelease>
+          <proc>none</proc>
+          <testExcludes>
+            <!-- the tests of the evaluation need a debugger (org.eclipse.jdi) -->
+            <testExclude>org/eclipse/jdt/core/tests/eval/**</testExclude>
+          </testExcludes>
+        </configuration>
+      </plugin>
+      <plugin>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <version>3.5.2</version>
+        <configuration>
+          <argLine>--add-modules ALL-SYSTEM -Dcompliance=17</argLine>
+          <classpathDependencyExcludes>
+            <classpathDependencyExclude>org.eclipse.jdt:org.eclipse.jdt.core</classpathDependencyExclude>
+          </classpathDependencyExcludes>
+          <additionalClasspathElements>
+            <additionalClasspathElement>${jdtcore.unsigned.jar}</additionalClasspathElement>
+          </additionalClasspathElements>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+</project>

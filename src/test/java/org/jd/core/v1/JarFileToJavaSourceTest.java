@@ -3,6 +3,7 @@
  * This project is distributed under the GPLv3 license.
  * This is a Copyleft license that gives the user the right to use,
  * copy and modify the code freely for non-commercial purposes.
+ * Copyright (c) 2026 Nicolas Baumann (@nbauma109), with Claude Sonnet 5.5.
  */
 
 package org.jd.core.v1;
@@ -27,6 +28,7 @@ import javax.xml.parsers.DocumentBuilderFactory;
 
 import java.io.File;
 import java.io.BufferedReader;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -39,6 +41,7 @@ import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -49,6 +52,12 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Predicate;
+import java.util.jar.JarFile;
+import java.util.jar.JarInputStream;
+import java.util.jar.JarOutputStream;
+import java.util.jar.Manifest;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
@@ -62,6 +71,8 @@ import jd.core.ClassUtil;
 public class JarFileToJavaSourceTest extends AbstractJdTest {
 
     private static final Pattern COMMIT_ID = Pattern.compile("[0-9a-f]{40}");
+
+    private static final Pattern SIGNATURE_FILE = Pattern.compile("META-INF/[^/]+\\.(?:SF|RSA|DSA)");
 
     private static final Pattern MODULE_INFO_CLASS = Pattern.compile("(?:META-INF/versions/(\\d+)/)?module-info\\.class");
 
@@ -321,6 +332,186 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
                         List.of("-pl", "guava-tests", "-am", "-Dtest.include=%regex[.*com/google/common/" + classesToRun + ".*\\.class]")));
     }
 
+    /** The sources of ECJ 3.44.0, as its pom says: the compiler tests of this commit run with the classes of this release */
+    private static final String ECJ_VERSION = "3.44.0";
+    private static final String ECJ_COMMIT = "745799bf0e1c8bd0f2b25f36880bd1c3505e21a3";
+
+    /**
+     * ECJ is an Eclipse plugin which Tycho builds: its decompiled classes are compiled and tested with a plain Maven build instead. The
+     * classes which the decompiler does not get right yet (see 'released-classes.txt') are the released ones: the list is meant to
+     * shrink. The test classes which run are the ones which pass with it, and their list is meant to grow.
+     */
+    @Test
+    public void testECJ() throws Exception {
+        File ecjDir = new File("target/ecj").getAbsoluteFile();
+        FileUtils.deleteDirectory(ecjDir);
+        File repositoryDir = downloadRepository("https://github.com/eclipse-jdt/eclipse.jdt.core", ECJ_COMMIT, new File(ecjDir, "repository"));
+        Path buildDir = Files.createDirectories(ecjDir.toPath().resolve("build"));
+        Path resources = Paths.get("src", "test", "resources", "ecj");
+        Files.copy(resources.resolve("pom.xml"), buildDir.resolve("pom.xml"));
+        FileUtils.copyDirectory(resources.resolve("stubs").toFile(), buildDir.resolve("stubs").toFile());
+
+        Set<String> kept = Files.readAllLines(resources.resolve("released-classes.txt")).stream()
+                .filter(line -> !line.isBlank() && !line.startsWith("#"))
+                .collect(Collectors.toSet());
+        Set<String> decompiled = new HashSet<>();
+        byte[] released;
+
+        try (InputStream is = openJar("org.eclipse.jdt", "ecj", ECJ_VERSION)) {
+            released = is.readAllBytes();
+        }
+
+        ZipLoader loader = new ZipLoader(new ByteArrayInputStream(released));
+        Map<String, Object> configuration = new HashMap<>();
+        configuration.put("realignLineNumbers", Boolean.TRUE);
+        CounterPrinter printer = new CounterPrinter();
+
+        for (String path : loader.getMap().keySet()) {
+            if (path.endsWith(StringConstants.CLASS_FILE_SUFFIX) && path.indexOf('$') == -1 && !path.startsWith("META-INF/")
+                    && !MODULE_INFO_CLASS.matcher(path).matches()) {
+                String internalTypeName = ClassUtil.getInternalName(path);
+
+                if (!kept.contains(internalTypeName)) {
+                    printer.init();
+                    new ClassFileToJavaSourceDecompiler().decompile(loader, printer, internalTypeName, configuration);
+                    Path source = buildDir.resolve("src/main/java").resolve(internalTypeName + ".java");
+                    Files.createDirectories(source.getParent());
+                    Files.writeString(source, printer.toString());
+                    decompiled.add(internalTypeName);
+                }
+            }
+        }
+
+        assertEquals(0, printer.errorInMethodCounter);
+
+        Path releasedJar = ecjDir.toPath().resolve("released-ecj.jar");
+        copyJarWithoutSignature(new ByteArrayInputStream(released), releasedJar, entry -> !isClassOf(entry, decompiled));
+        Path unsignedCore = ecjDir.toPath().resolve("jdtcore-unsigned.jar");
+
+        try (InputStream is = openJar("org.eclipse.jdt", "org.eclipse.jdt.core", ECJ_VERSION)) {
+            copyJarWithoutSignature(is, unsignedCore, entry -> true);
+        }
+
+        // The compiler tests need Java 21
+        assertEquals(0, runMaven(buildDir.toFile(), findJavaHome(21), "test", List.of(
+                "-Dtests.dir=" + new File(repositoryDir, "org.eclipse.jdt.core.tests.compiler"),
+                "-Dreleased.jar=" + releasedJar,
+                "-Djdtcore.unsigned.jar=" + unsignedCore,
+                "-Dtest=org.eclipse.jdt.core.tests.compiler.regression.SwitchTest")));
+    }
+
+    /** @return true if the entry of the jar is the class file of one of the types, or of a type nested in one of them */
+    private static boolean isClassOf(String entry, Set<String> internalTypeNames) {
+        if (!entry.endsWith(StringConstants.CLASS_FILE_SUFFIX)) {
+            return false;
+        }
+
+        String name = entry.substring(0, entry.length() - StringConstants.CLASS_FILE_SUFFIX.length());
+        int dollar = name.indexOf('$');
+
+        return internalTypeNames.contains(dollar == -1 ? name : name.substring(0, dollar));
+    }
+
+    /** Copies the entries of a signed jar which the filter accepts: neither the signature files nor the digests of the manifest are copied */
+    private static void copyJarWithoutSignature(InputStream jar, Path copy, Predicate<String> filter) throws IOException {
+        try (JarInputStream in = new JarInputStream(jar);
+             JarOutputStream out = new JarOutputStream(Files.newOutputStream(copy))) {
+            Manifest manifest = new Manifest();
+            manifest.getMainAttributes().putAll(in.getManifest().getMainAttributes());
+            out.putNextEntry(new ZipEntry(JarFile.MANIFEST_NAME));
+            manifest.write(out);
+
+            ZipEntry entry;
+            while ((entry = in.getNextEntry()) != null) {
+                String name = entry.getName();
+
+                if (!SIGNATURE_FILE.matcher(name).matches() && !JarFile.MANIFEST_NAME.equals(name) && filter.test(name)) {
+                    out.putNextEntry(new ZipEntry(name));
+                    in.transferTo(out);
+                }
+            }
+        }
+    }
+
+    /** @return the root directory of the repository, extracted from its .zip file for the tag, or for the commit of a release which has no tag */
+    private static File downloadRepository(String repo, String tag, File repoDir) throws IOException {
+        File projectDir = null;
+        String repoZipURL = repo + (COMMIT_ID.matcher(tag).matches() ? "/archive/" : "/archive/refs/tags/") + tag + ".zip";
+
+        // Download and extract .zip file for the tag. The root folder name inside the archive is derived
+        // from the first entry rather than guessed as "repoName-tag": GitHub strips a leading 'v' from
+        // the tag for the folder name when the tag looks like a bare version (e.g. joda-time's "v2.14.2"
+        // tag extracts to "joda-time-2.14.2", not "joda-time-v2.14.2").
+        try (InputStream in = new URL(repoZipURL).openStream();
+             ZipInputStream zin = new ZipInputStream(in)) {
+
+            ZipEntry entry;
+            while ((entry = zin.getNextEntry()) != null) {
+                File file = new File(repoDir, entry.getName());
+                if (projectDir == null) {
+                    projectDir = new File(repoDir, entry.getName().split("/")[0]);
+                }
+                if (entry.isDirectory()) {
+                    file.mkdirs();
+                } else {
+                    File parent = file.getParentFile();
+                    if (parent != null) {
+                        parent.mkdirs();
+                    }
+                    Files.copy(zin, file.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                }
+            }
+        }
+        return projectDir;
+    }
+
+    /** @return the exit code of Maven, run in the directory with the JDK 'javaHome', or with the current one if it is null */
+    private static int runMaven(File directory, Path javaHome, String phase, List<String> arguments) throws IOException, InterruptedException {
+        String mvnCommand = System.getProperty("os.name").toLowerCase().contains("win") ? "mvn.cmd" : "mvn";
+        String mavenRepoLocal = Paths.get("target", "m2-local").toAbsolutePath().normalize().toString();
+        List<String> command = new ArrayList<>();
+        command.add(mvnCommand);
+        command.add("--batch-mode");
+        command.add(phase);
+        command.add("--no-transfer-progress");
+        if (javaHome == null) {
+            command.add("-DargLine=--add-opens java.base/java.lang=ALL-UNNAMED --add-opens java.base/java.util=ALL-UNNAMED"
+                    + " --add-opens java.base/java.time=ALL-UNNAMED --add-opens java.base/java.time.chrono=ALL-UNNAMED"
+                    + " --add-opens java.base/java.time.format=ALL-UNNAMED --add-opens java.base/java.time.temporal=ALL-UNNAMED"
+                    + " --add-opens java.base/java.time.zone=ALL-UNNAMED --add-opens java.base/java.util.concurrent.atomic=ALL-UNNAMED");
+        }
+        command.add("-Danimal.sniffer.skip=true");
+        // The decompiled sources have no license header: the Apache RAT check of the Commons projects would fail the build
+        command.add("-Drat.skip=true");
+        // The old FindBugs of some poms (Scribe), which they run when they compile, cannot read classes of Java 8
+        command.add("-Dfindbugs.skip=true");
+        command.add("-Dmaven.repo.local=" + mavenRepoLocal);
+        // Maven Central answers 429 to the jobs of the CI which all resolve the artifacts of the library at the same time: Maven tries again, later
+        command.add("-Daether.connector.http.retryHandler.count=10");
+        command.add("-Daether.connector.http.retryHandler.interval=10000");
+        command.add("-Daether.connector.http.retryHandler.serviceUnavailable=429,503");
+        command.addAll(arguments);
+        ProcessBuilder pbTest = new ProcessBuilder(command);
+        pbTest.environment().remove("JAVA_TOOL_OPTIONS");
+        if (javaHome != null) {
+            pbTest.environment().put("JAVA_HOME", javaHome.toString());
+            String path = pbTest.environment().getOrDefault("PATH", "");
+            pbTest.environment().put("PATH", javaHome.resolve("bin") + File.pathSeparator + path);
+        }
+        pbTest.directory(directory);
+        pbTest.redirectErrorStream(true);
+        Process pTest = pbTest.start();
+        AtomicReference<IOException> outputForwardError = new AtomicReference<>();
+        Thread outputForwarder = new Thread(() -> forwardProcessOutput(pTest, outputForwardError), "maven-output-forwarder");
+        outputForwarder.start();
+        int exitCode = pTest.waitFor();
+        outputForwarder.join();
+        if (outputForwardError.get() != null) {
+            throw outputForwardError.get();
+        }
+        return exitCode;
+    }
+
     /**
      * The repository at the tag has source files which are not in the released jar (the jar is built from only a part of the sources). This method
      * deletes the ones which are, and keeps the others.
@@ -511,33 +702,7 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
                 }
             }
 
-            // Prepare URL of the .zip file for the tag, or for the commit of a release which has no tag
-            String repoZipURL = repo + (COMMIT_ID.matcher(tag).matches() ? "/archive/" : "/archive/refs/tags/") + tag + ".zip";
-
-            // Download and extract .zip file for the tag. The root folder name inside the archive is derived
-            // from the first entry rather than guessed as "repoName-tag": GitHub strips a leading 'v' from
-            // the tag for the folder name when the tag looks like a bare version (e.g. joda-time's "v2.14.2"
-            // tag extracts to "joda-time-2.14.2", not "joda-time-v2.14.2").
-            try (InputStream in = new URL(repoZipURL).openStream();
-                 ZipInputStream zin = new ZipInputStream(in)) {
-
-                ZipEntry entry;
-                while ((entry = zin.getNextEntry()) != null) {
-                    File file = new File(repoDir, entry.getName());
-                    if (projectDir == null) {
-                        projectDir = new File(repoDir, entry.getName().split("/")[0]);
-                    }
-                    if (entry.isDirectory()) {
-                        file.mkdirs();
-                    } else {
-                        File parent = file.getParentFile();
-                        if (parent != null) {
-                            parent.mkdirs();
-                        }
-                        Files.copy(zin, file.toPath(), StandardCopyOption.REPLACE_EXISTING);
-                    }
-                }
-            }
+            projectDir = downloadRepository(repo, tag, repoDir);
 
             repositoryDir = projectDir;
             if (layout.moduleDir() != null) {
@@ -658,48 +823,7 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
                 }
 
                 // Compile and run tests
-                String mvnCommand = System.getProperty("os.name").toLowerCase().contains("win") ? "mvn.cmd" : "mvn";
-                String mavenRepoLocal = Paths.get("target", "m2-local").toAbsolutePath().normalize().toString();
-                List<String> command = new ArrayList<>();
-                command.add(mvnCommand);
-                command.add("--batch-mode");
-                command.add(layout.mavenPhase());
-                command.add("--no-transfer-progress");
-                if (testJavaHome == null) {
-                    command.add("-DargLine=--add-opens java.base/java.lang=ALL-UNNAMED --add-opens java.base/java.util=ALL-UNNAMED"
-                            + " --add-opens java.base/java.time=ALL-UNNAMED --add-opens java.base/java.time.chrono=ALL-UNNAMED"
-                            + " --add-opens java.base/java.time.format=ALL-UNNAMED --add-opens java.base/java.time.temporal=ALL-UNNAMED"
-                            + " --add-opens java.base/java.time.zone=ALL-UNNAMED --add-opens java.base/java.util.concurrent.atomic=ALL-UNNAMED");
-                }
-                command.add("-Danimal.sniffer.skip=true");
-                // The decompiled sources have no license header: the Apache RAT check of the Commons projects would fail the build
-                command.add("-Drat.skip=true");
-                // The old FindBugs of some poms (Scribe), which they run when they compile, cannot read classes of Java 8
-                command.add("-Dfindbugs.skip=true");
-                command.add("-Dmaven.repo.local=" + mavenRepoLocal);
-                // Maven Central answers 429 to the jobs of the CI which all resolve the artifacts of the library at the same time: Maven tries again, later
-                command.add("-Daether.connector.http.retryHandler.count=10");
-                command.add("-Daether.connector.http.retryHandler.interval=10000");
-                command.add("-Daether.connector.http.retryHandler.serviceUnavailable=429,503");
-                command.addAll(layout.mavenArguments());
-                ProcessBuilder pbTest = new ProcessBuilder(command);
-                pbTest.environment().remove("JAVA_TOOL_OPTIONS");
-                if (testJavaHome != null) {
-                    pbTest.environment().put("JAVA_HOME", testJavaHome.toString());
-                    String path = pbTest.environment().getOrDefault("PATH", "");
-                    pbTest.environment().put("PATH", testJavaHome.resolve("bin") + File.pathSeparator + path);
-                }
-                pbTest.directory(layout.runFromRepositoryRoot() ? repositoryDir : projectDir);
-                pbTest.redirectErrorStream(true);
-                Process pTest = pbTest.start();
-                AtomicReference<IOException> outputForwardError = new AtomicReference<>();
-                Thread outputForwarder = new Thread(() -> forwardProcessOutput(pTest, outputForwardError), "maven-output-forwarder");
-                outputForwarder.start();
-                int exitCode = pTest.waitFor();
-                outputForwarder.join();
-                if (outputForwardError.get() != null) {
-                    throw outputForwardError.get();
-                }
+                int exitCode = runMaven(layout.runFromRepositoryRoot() ? repositoryDir : projectDir, testJavaHome, layout.mavenPhase(), layout.mavenArguments());
 
                 // Check result
                 assertEquals(0, exitCode);
@@ -746,10 +870,15 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
     }
 
     private static Path findJava8Home() throws IOException {
+        return findJavaHome(8);
+    }
+
+    /** @return the home of a JDK of the version, as the property 'jd.test.java<version>.home', the environment or SDKMAN give it */
+    private static Path findJavaHome(int version) throws IOException {
         for (String configured : new String[] {
-                System.getProperty("jd.test.java8.home"),
-                System.getenv("JAVA8_HOME"),
-                System.getenv("JAVA_HOME_8_X64")
+                System.getProperty("jd.test.java" + version + ".home"),
+                System.getenv("JAVA" + version + "_HOME"),
+                System.getenv("JAVA_HOME_" + version + "_X64")
         }) {
             if (configured != null && !configured.isBlank()) {
                 Path home = javaHome(Paths.get(configured));
@@ -763,7 +892,7 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
         if (Files.isDirectory(candidates)) {
             try (var homes = Files.list(candidates)) {
                 Path home = homes
-                        .filter(path -> path.getFileName().toString().startsWith("8."))
+                        .filter(path -> path.getFileName().toString().startsWith(version + "."))
                         .map(JarFileToJavaSourceTest::javaHome)
                         .filter(javaHome -> javaHome != null)
                         .sorted(Comparator.reverseOrder())
@@ -775,7 +904,7 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
             }
         }
 
-        throw new IOException("Commons Math 3.6.1 tests require Java 8; set -Djd.test.java8.home or JAVA8_HOME");
+        throw new IOException("The tests require Java " + version + "; set -Djd.test.java" + version + ".home or JAVA" + version + "_HOME");
     }
 
     private static Path javaHome(Path configured) {

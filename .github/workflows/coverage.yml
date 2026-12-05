@@ -208,3 +208,9 @@ jobs:
           files: ${{ steps.reports.outputs.files }}
           disable_search: true
           fail_ci_if_error: true
+
+  sonar:
+    needs: coverage-report
+    uses: ./.github/workflows/sonar.yml
+    secrets:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}

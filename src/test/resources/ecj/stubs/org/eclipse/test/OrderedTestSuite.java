@@ -15,6 +15,8 @@ import java.util.Set;
 
 public class OrderedTestSuite {
 	/** the names of the test methods, of the class first, then of its superclasses */
+	// the tests of ECJ catch the exception which the framework of Eclipse declares
+	@SuppressWarnings("java:S1130")
 	public static List<String> getBytecodeOrderedTestNames(Class<?> testClass) throws IOException {
 		Set<String> names = new LinkedHashSet<>();
 		for (Class<?> c = testClass; c != null; c = c.getSuperclass()) {

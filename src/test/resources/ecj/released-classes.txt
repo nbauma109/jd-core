@@ -1,0 +1,39 @@
+# The classes of ECJ 3.44.0 which the pipeline keeps as they were released: their decompiled sources do not compile, or the compiler
+# tests fail with them. Every other class of the released jar is replaced by the one compiled from its decompiled source.
+# A line is removed once the decompiler gets the class right.
+
+# The sources do not compile with javac
+org/eclipse/jdt/internal/compiler/lookup/Scope
+org/eclipse/jdt/internal/compiler/lookup/SourceTypeBinding
+org/eclipse/jdt/internal/compiler/lookup/MethodBinding
+org/eclipse/jdt/internal/compiler/flow/UnconditionalFlowInfo
+org/eclipse/jdt/internal/compiler/ast/LambdaExpression
+org/eclipse/jdt/internal/compiler/lookup/WildcardBinding
+org/eclipse/jdt/internal/compiler/parser/Scanner
+org/eclipse/jdt/internal/compiler/ast/Argument
+org/eclipse/jdt/internal/compiler/parser/Parser
+org/eclipse/jdt/internal/compiler/classfmt/ClassFileReader
+org/eclipse/jdt/internal/compiler/tool/EclipseFileManager
+
+# The APIs of the class need Java 23
+org/eclipse/jdt/internal/compiler/apt/model/ElementsImpl9
+
+# A method is not decompiled, or throws null
+org/eclipse/jdt/internal/compiler/ast/AND_AND_Expression
+org/eclipse/jdt/internal/compiler/ast/ConstructorDeclaration
+org/eclipse/jdt/internal/compiler/ast/FakedTrackingVariable
+org/eclipse/jdt/internal/compiler/ast/ForeachStatement
+org/eclipse/jdt/internal/compiler/ast/LocalDeclaration
+org/eclipse/jdt/internal/compiler/ast/OR_OR_Expression
+org/eclipse/jdt/internal/compiler/ast/Pattern
+org/eclipse/jdt/internal/compiler/ast/SwitchStatement
+org/eclipse/jdt/internal/compiler/classfmt/ExternalAnnotationProvider
+org/eclipse/jdt/internal/compiler/codegen/CodeStream
+org/eclipse/jdt/internal/compiler/lookup/ImplicitNullAnnotationVerifier
+
+# The tests fail or hang with the class
+org/eclipse/jdt/internal/compiler/ast/TryStatement
+org/eclipse/jdt/internal/compiler/ProcessTaskManager
+org/eclipse/jdt/internal/compiler/lookup/BlockScope
+org/eclipse/jdt/internal/compiler/lookup/ParameterizedGenericMethodBinding
+org/eclipse/jdt/internal/compiler/lookup/ReferenceBinding

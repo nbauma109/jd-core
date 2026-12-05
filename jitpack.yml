@@ -1,0 +1,4 @@
+jdk:
+  - openjdk17
+install:
+  - mvn -B -s .github/maven-settings.xml -DskipTests -Dgpg.skip=true --no-transfer-progress install

@@ -19,14 +19,14 @@ on:
   push:
     branches:
       - master
-  pull_request:
+  workflow_call:
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  group: coverage-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 jobs:
@@ -60,11 +60,13 @@ jobs:
       - name: Build with Maven (excluding JarFileToJavaSourceTest)
         run: mvn "-Dtest=Test*,*Test,*Tests,*TestCase,!JarFileToJavaSourceTest" test jacoco:report --no-transfer-progress
 
+      - name: Name the coverage report (other tests)
+        run: cp target/site/jacoco/jacoco.xml "target/site/jacoco/coverage-other-tests-java-${{ matrix.java }}.xml"
       - name: Keep the coverage report (other tests)
         uses: actions/upload-artifact@v7
         with:
-          name: coverage-other-tests
-          path: target/site/jacoco/jacoco.xml
+          name: coverage-other-tests-java-${{ matrix.java }}
+          path: target/site/jacoco/coverage-other-tests-java-${{ matrix.java }}.xml
           if-no-files-found: error
           # Failed jobs can be rerun for 30 days: the reports of the jobs which succeeded are needed then
           retention-days: 30
@@ -157,11 +159,13 @@ jobs:
       - name: Build with Maven (JarFileToJavaSourceTest#${{ matrix.testMethod }})
         run: mvn "-Dtest=JarFileToJavaSourceTest#${{ matrix.testMethod }}" test jacoco:report --no-transfer-progress
 
+      - name: Name the coverage report (JarFileToJavaSourceTest#${{ matrix.testMethod }})
+        run: cp target/site/jacoco/jacoco.xml "target/site/jacoco/coverage-jarfile-java-${{ matrix.java }}-${{ matrix.testMethod }}.xml"
       - name: Keep the coverage report (JarFileToJavaSourceTest#${{ matrix.testMethod }})
         uses: actions/upload-artifact@v7
         with:
-          name: coverage-${{ matrix.testMethod }}
-          path: target/site/jacoco/jacoco.xml
+          name: coverage-jarfile-java-${{ matrix.java }}-${{ matrix.testMethod }}
+          path: target/site/jacoco/coverage-jarfile-java-${{ matrix.java }}-${{ matrix.testMethod }}.xml
           if-no-files-found: error
           # Failed jobs can be rerun for 30 days: the reports of the jobs which succeeded are needed then
           retention-days: 30
@@ -184,23 +188,42 @@ jobs:
         with:
           pattern: coverage-*
           path: target/coverage-reports
+          merge-multiple: true
       - name: List the coverage reports
         id: reports
         run: |
           set -euo pipefail
 
-          methods="$(yq '.jobs.jarfile-to-java-source-tests.strategy.matrix.testMethod[]' .github/workflows/coverage.yml)"
-          files=""
-          for name in other-tests ${methods}; do
-            report="target/coverage-reports/coverage-${name}/jacoco.xml"
-            if [[ ! -f "${report}" ]]; then
-              echo "::error::The coverage report of ${name} is missing: rerun all the jobs."
+          other_versions="$(yq -r '.jobs.other-tests.strategy.matrix.java[]' .github/workflows/coverage.yml)"
+          jar_versions="$(yq -r '.jobs.jarfile-to-java-source-tests.strategy.matrix.java[]' .github/workflows/coverage.yml)"
+          methods="$(yq -r '.jobs.jarfile-to-java-source-tests.strategy.matrix.testMethod[]' .github/workflows/coverage.yml)"
+          test -n "$other_versions"
+          test -n "$jar_versions"
+          test -n "$methods"
+          for version in $other_versions; do
+            report="target/coverage-reports/coverage-other-tests-java-$version.xml"
+            if [[ ! -s "$report" ]]; then
+              echo "::error::Missing coverage report: $report. Rerun all the jobs."
               exit 1
             fi
-            echo "${report}"
-            files="${files:+${files},}${report}"
           done
-          echo "files=${files}" >> "$GITHUB_OUTPUT"
+          for version in $jar_versions; do
+            for method in $methods; do
+              report="target/coverage-reports/coverage-jarfile-java-$version-$method.xml"
+              if [[ ! -s "$report" ]]; then
+                echo "::error::Missing coverage report: $report. Rerun all the jobs."
+                exit 1
+              fi
+            done
+          done
+
+          mapfile -t files < <(find target/coverage-reports -type f -name '*.xml' | sort)
+          test "${#files[@]}" -gt 0
+          for report in "${files[@]}"; do
+            test -s "$report"
+          done
+          printf '%s\n' "${files[@]}"
+          (IFS=,; echo "files=${files[*]}") >> "$GITHUB_OUTPUT"
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@v7
         with:

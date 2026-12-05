@@ -3,6 +3,7 @@
  * This project is distributed under the GPLv3 license.
  * This is a Copyleft license that gives the user the right to use,
  * copy and modify the code freely for non-commercial purposes.
+ * Copyright (c) 2026 Nicolas Baumann (@nbauma109), with Claude Sonnet 5.5.
  */
 package org.jd.core.v1.service.converter.classfiletojavasyntax.util;
 
@@ -322,7 +323,7 @@ public abstract class ControlFlowGraphReducer {
             return true;
         }
 
-        if (next.matchType(GROUP_END) && next.getPredecessors().size() <= 1) {
+        if (next.matchType(GROUP_END) && next.getPredecessors().size() <= 1 || isValueJumpBeforeAnExit(next, branch)) {
             // Create 'if'
             createIf(basicBlock, next, next, branch);
             return true;
@@ -460,6 +461,15 @@ public abstract class ControlFlowGraphReducer {
         }
 
         return reduceUnreducibleMerge(basicBlock, next, branch);
+    }
+
+    /**
+     * 'if (c) yield a;' in a loop, before a 'continue' or a 'break' of it: the code which consumes the value of the switch is not a part of the 'if', even when
+     * this jump is the only one which reaches it yet.
+     */
+    static boolean isValueJumpBeforeAnExit(BasicBlock next, BasicBlock branch) {
+        return next.getType() == TYPE_GOTO_IN_TERNARY_OPERATOR && next.getPredecessors().size() == 1
+                && branch.matchType(TYPE_LOOP_START|TYPE_LOOP_CONTINUE|TYPE_LOOP_END);
     }
 
     /**

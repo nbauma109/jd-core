@@ -1,5 +1,6 @@
 /*
  * Copyright (c) 2008, 2019 Emmanuel Dupuy.
+ * Copyright (c) 2026 Nicolas Baumann (@nbauma109), with Claude Sonnet 5.5.
  * This project is distributed under the GPLv3 license.
  * This is a Copyleft license that gives the user the right to use,
  * copy and modify the code freely for non-commercial purposes.
@@ -1399,7 +1400,12 @@ public class StatementMaker {
         } else {
             makeStatements(watchdog, basicBlock.getCondition(), statements, jumps);
             Expression cond = stack.pop();
+            int depth = stack.size();
             Statements subStatements = makeSubStatements(watchdog, basicBlock.getSub1(), statements, jumps);
+            // The branch of an 'if' without 'else' which leaves a value jumps with it to the end of the switch: the value is yielded by the branch
+            if (isLeftForTheJump(stack.size() - depth, basicBlock.getSub1())) {
+                subStatements.add(new ReturnExpressionStatement(stack.pop()));
+            }
             boolean thenExitsLoop = !subStatements.isEmpty()
                     && basicBlock.getSub1().getNext() == END
                     && basicBlock.getNext().getType() == TYPE_LOOP_START
@@ -1444,6 +1450,20 @@ public class StatementMaker {
                 }
             }
         }
+    }
+
+    /** @return true if the sequence of blocks has pushed one value, and ends with a jump which takes it to the code which consumes it */
+    static boolean isLeftForTheJump(int pushedValues, BasicBlock first) {
+        if (pushedValues != 1) {
+            return false;
+        }
+
+        BasicBlock block = first;
+
+        while (block.getType() != TYPE_GOTO_IN_TERNARY_OPERATOR && block.matchType(GROUP_SINGLE_SUCCESSOR)) {
+            block = block.getNext();
+        }
+        return block.getType() == TYPE_GOTO_IN_TERNARY_OPERATOR;
     }
 
     private static boolean isTerminalStatement(Statement statement) {

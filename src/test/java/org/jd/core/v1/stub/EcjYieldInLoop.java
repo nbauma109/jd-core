@@ -8,6 +8,7 @@
 package org.jd.core.v1.stub;
 
 import java.util.List;
+import java.util.Set;
 import java.util.function.Supplier;
 
 /**
@@ -56,5 +57,29 @@ public class EcjYieldInLoop {
             }
             default -> "other";
         };
+    }
+
+    static Object first(Object[] types, Set<Object> seen, List<Integer> items) {
+        for (Object type : types) {
+            Object result = switch (type.hashCode()) {
+                case 1 -> seen.contains(type) ? type : null;
+                case 2 -> {
+                    if (seen.contains(type)) {
+                        for (Integer item : items) {
+                            if (item == 10) {
+                                yield "ten";
+                            }
+                        }
+                        yield type;
+                    }
+                    yield null;
+                }
+                default -> throw new IllegalStateException();
+            };
+            if (result != null) {
+                return result;
+            }
+        }
+        throw new IllegalStateException();
     }
 }

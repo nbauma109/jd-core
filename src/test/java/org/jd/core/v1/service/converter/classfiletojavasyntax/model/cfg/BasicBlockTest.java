@@ -50,6 +50,15 @@ public class BasicBlockTest {
         assertEquals(Set.of(loop), block.getPredecessors());
     }
 
+    @Test
+    public void testDescription() {
+        ControlFlowGraph cfg = new ControlFlowGraph(null);
+        BasicBlock block = cfg.newBasicBlock(BasicBlock.TYPE_STATEMENTS, 3, 5);
+        assertEquals("BasicBlock{index=0, from=3, to=5, type=STATEMENTS, inverseCondition=true}", block.toString());
+        block.getPredecessors().add(cfg.newBasicBlock(BasicBlock.TYPE_START, 0, 3));
+        assertEquals("BasicBlock{index=0, from=3, to=5, type=STATEMENTS, inverseCondition=true, predecessors=[1]}", block.toString());
+    }
+
     private static void testFlip(byte[] bytecode, byte[] expected) {
         Constant[] constants = {};
         ConstantPool cp = new ConstantPool(constants);

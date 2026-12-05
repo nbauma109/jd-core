@@ -455,6 +455,14 @@ public abstract class ControlFlowGraphReducer {
             }
 
             if (nextNext.matchType(TYPE_RETURN|TYPE_RETURN_VALUE|TYPE_THROW)) {
+                if (next.getPredecessors().size() > 1 && isPlainSequence(next, nextNext)) {
+                    // Other blocks reach this code, which is written once only: the branch of this 'if' gets its own copy
+                    next = copySequence(basicBlock, next, nextNext);
+                    nextNext = next;
+                    while (!nextNext.matchType(TYPE_RETURN|TYPE_RETURN_VALUE|TYPE_THROW)) {
+                        nextNext = nextNext.getNext();
+                    }
+                }
                 createIf(basicBlock, next, nextNext, branch);
                 return true;
             }
@@ -1906,6 +1914,36 @@ public abstract class ControlFlowGraphReducer {
                     break;
             }
         }
+    }
+
+    /** @return true if the blocks which precede 'last' in the sequence hold statements only: the copy of such a block is complete */
+    static boolean isPlainSequence(BasicBlock first, BasicBlock last) {
+        BasicBlock block = first;
+
+        while (block != last && block.getType() == TYPE_STATEMENTS) {
+            block = block.getNext();
+        }
+        return block == last;
+    }
+
+    /** @return the first block of a copy of the sequence 'first' to 'last', which replaces 'first' as the successor of 'predecessor' */
+    private static BasicBlock copySequence(BasicBlock predecessor, BasicBlock first, BasicBlock last) {
+        ControlFlowGraph cfg = first.getControlFlowGraph();
+        BasicBlock copy = cfg.newBasicBlock(first);
+
+        first.getPredecessors().remove(predecessor);
+        copy.getPredecessors().add(predecessor);
+        predecessor.setNext(copy);
+
+        BasicBlock previous = copy;
+
+        for (BasicBlock block = first; block != last; block = block.getNext()) {
+            BasicBlock successor = cfg.newBasicBlock(block.getNext());
+            successor.getPredecessors().add(previous);
+            previous.setNext(successor);
+            previous = successor;
+        }
+        return copy;
     }
 
     private static BasicBlock clone(BasicBlock bb, BasicBlock next) {

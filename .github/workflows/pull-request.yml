@@ -67,6 +67,8 @@ jobs:
   # SonarQube Cloud analyses the pushed commit on its own: its check carries the quality gate.
   sonar-gate:
     name: SonarCloud gate
+    # The analysis is a job of the coverage workflow, which starts it once the coverage is collected.
+    needs: coverage
     # Neither service reports on Dependabot pull requests (see coverage.yml and sonar.yml).
     if: >-
       !startsWith(github.head_ref, 'dependabot/') &&

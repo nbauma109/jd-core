@@ -16,6 +16,8 @@ concurrency:
 jobs:
   coverage:
     uses: ./.github/workflows/coverage.yml
+    # The SonarQube Cloud analysis of the coverage workflow needs SONAR_TOKEN.
+    secrets: inherit
 
   jitpack:
     uses: ./.github/workflows/jitpack.yml

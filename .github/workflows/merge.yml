@@ -2,7 +2,8 @@ name: Merge
 
 # Merges a pull request once Codex has found no major issue in its head and every check of that
 # head has passed, then deletes its branch and runs the workflows of the default branch, which a
-# merge made with the token of a workflow does not start.
+# merge made with the token of a workflow does not start, among them the update of the other pull
+# requests (update-pull-requests.yml).
 #
 # A comment starts the copy of this file on the default branch: no code of the pull request is
 # checked out or run.  A pull request labelled "hold" is left alone, and so is one which changes
@@ -129,7 +130,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          for workflow in coverage.yml jitpack.yml; do
+          for workflow in coverage.yml jitpack.yml update-pull-requests.yml; do
             gh workflow run "${workflow}" --repo "${REPOSITORY}" --ref "${DEFAULT_BRANCH}"
           done
 

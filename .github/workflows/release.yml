@@ -9,6 +9,9 @@ jobs:
   tagged-release:
     name: "Github Release"
     runs-on: "ubuntu-latest"
+    permissions:
+      contents: write
+      actions: write   # to dispatch the rewrite of the release notes
 
     steps:
       - uses: actions/checkout@v7
@@ -23,11 +26,17 @@ jobs:
       - name: Build with Maven
         run: mvn --no-transfer-progress -B -DskipTests package
 
+      # The fork of marvinpinto/action-automatic-releases, identical to its "latest" tag, pinned to a commit
       - name: Create release
-        uses: marvinpinto/action-automatic-releases@latest
+        uses: nbauma109/action-automatic-releases@d68defdd11f9dcc7f52f35c1b7c236ee7513bcc1
         with:
-          repo_token: "${{ secrets.PAT_TOKEN }}"
+          repo_token: "${{ secrets.GITHUB_TOKEN }}"
           prerelease: false
           files: |
             **/jd-*.jar
 
+      # A release made with the token of a workflow starts no workflow, but a dispatch made with it does.
+      - name: Rewrite the release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run rewrite-release-notes.yml --repo "${{ github.repository }}"

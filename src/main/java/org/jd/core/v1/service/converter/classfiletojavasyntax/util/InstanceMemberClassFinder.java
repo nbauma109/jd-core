@@ -18,6 +18,7 @@ import org.jd.core.v1.api.loader.Loader;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -42,19 +43,25 @@ public class InstanceMemberClassFinder {
         return instanceMemberClasses.computeIfAbsent(internalName, this::read);
     }
 
+    /** @return the class which the loader or else the platform provides, or null if neither does */
+    private JavaClass parse(String internalName) throws IOException {
+        if (loader.canLoad(internalName)) {
+            return new ClassParser(new ByteArrayInputStream(loader.load(internalName)), internalName).parse();
+        }
+
+        try (InputStream stream = ClassLoader.getPlatformClassLoader().getResourceAsStream(internalName + ".class")) {
+            return stream == null ? null : new ClassParser(stream, internalName).parse();
+        }
+    }
+
     private boolean read(String internalName) {
         try {
-            JavaClass javaClass;
-            if (loader.canLoad(internalName)) {
-                javaClass = new ClassParser(new ByteArrayInputStream(loader.load(internalName)), internalName).parse();
-            } else {
-                try (var stream = ClassLoader.getPlatformClassLoader().getResourceAsStream(internalName + ".class")) {
-                    if (stream == null) {
-                        return false;
-                    }
-                    javaClass = new ClassParser(stream, internalName).parse();
-                }
+            JavaClass javaClass = parse(internalName);
+
+            if (javaClass == null) {
+                return false;
             }
+
             ConstantPool constants = javaClass.getConstantPool();
 
             for (org.apache.bcel.classfile.Attribute attribute : javaClass.getAttributes()) {

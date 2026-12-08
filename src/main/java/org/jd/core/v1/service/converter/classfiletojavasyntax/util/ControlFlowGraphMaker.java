@@ -304,7 +304,7 @@ public class ControlFlowGraphMaker {
                     offset += 2;
                     break;
                 case GOTO:
-                    char type = lastStatementOffset+1 == offset ? 'g' : patternStoreOffsets.contains(previousInstructionOffset) ? 'P' : 'G';
+                    char gotoType = gotoType(lastStatementOffset+1 == offset, patternStoreOffsets.contains(previousInstructionOffset));
 
                     if (lastStatementOffset != -1) {
                         map[lastStatementOffset + 1] = MARK;
@@ -312,7 +312,7 @@ public class ControlFlowGraphMaker {
                     // The target of a conditional or an unconditional goto/jump instruction is a leader
                     int branchOffset = offset + (short)((code[++offset] & 255) << 8 | code[++offset] & 255);
                     map[branchOffset] = MARK;
-                    types[offset] = type;
+                    types[offset] = gotoType;
                     branchOffsets[offset] = branchOffset;
                     // The instruction that immediately follows a conditional or an unconditional goto/jump instruction is a leader
                     if (offset + 1 < length) {
@@ -463,11 +463,11 @@ public class ControlFlowGraphMaker {
                     offset += 3;
                     break;
                 case GOTO_W:
-                    type = lastStatementOffset+1 == offset ? 'g' : patternStoreOffsets.contains(previousInstructionOffset) ? 'P' : 'G';
+                    char wideGotoType = gotoType(lastStatementOffset+1 == offset, patternStoreOffsets.contains(previousInstructionOffset));
 
                     branchOffset = offset + ((code[++offset] & 255) << 24 | (code[++offset] & 255) << 16 | (code[++offset] & 255) << 8 | code[++offset] & 255);
                     map[branchOffset] = MARK;
-                    types[offset] = type;
+                    types[offset] = wideGotoType;
                     branchOffsets[offset] = branchOffset;
                     // The instruction that immediately follows a conditional or an unconditional goto/jump instruction is a leader
                     if (offset + 1 < length) {
@@ -581,8 +581,7 @@ public class ControlFlowGraphMaker {
                     basicBlock.setNext(successor);
                     successor.getPredecessors().add(basicBlock);
                     break;
-                case 'P': // Goto immediately after an instanceof pattern binding
-                case 'G': // Goto in ternary operator
+                case 'P', 'G': // Goto after an instanceof pattern binding, or goto in ternary operator
                     // A pattern binding has no independently printed statement, but its astore
                     // consumes the cast value. A following jump need not carry a ternary result.
                     basicBlock.setType(types[lastInstructionOffset] == 'P'
@@ -783,6 +782,14 @@ public class ControlFlowGraphMaker {
             }
         }
         return cfg;
+    }
+
+    /** @return 'g' for a goto which ends a statement, 'P' for one which follows the store of a pattern binding, 'G' for another one */
+    private static char gotoType(boolean endsStatement, boolean followsPatternStore) {
+        if (endsStatement) {
+            return 'g';
+        }
+        return followsPatternStore ? 'P' : 'G';
     }
 
     /** @return true if the instructions between the previous start of a block and the offset leave values on the operand stack */

@@ -550,8 +550,12 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
         if (outputForwardError.get() != null) {
             throw outputForwardError.get();
         }
+        if (exitCode == 0) {
+            UpstreamTestReports.verifyExecutedTests(directory.toPath());
+        }
         return exitCode;
     }
+
 
     /**
      * The repository at the tag has source files which are not in the released jar (the jar is built from only a part of the sources). This method

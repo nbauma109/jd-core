@@ -717,12 +717,6 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
     	}
         File projectDir = null;
         File repositoryDir = null;
-        // Keep the matching upstream sources for the classes which cannot be rebuilt correctly yet.
-        Set<String> retainedSources = "rsyntaxtextarea".equals(repoName)
-                ? Files.readAllLines(Paths.get("src/test/resources/rsyntaxtextarea/retained-sources.txt")).stream()
-                        .filter(line -> !line.isBlank() && !line.startsWith("#"))
-                        .collect(Collectors.toSet())
-                : Set.of();
         if (repoName != null && runUnitTests) {
             File repoDir = new File("target/" + repoName);  // Directory for extracted project files
 
@@ -775,14 +769,7 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
 
             if (projectDir != null && runUnitTests) {
                 Path sourceDirectory = Paths.get(projectDir.getPath(), layout.sourceDirectory());
-                for (String retained : retainedSources) {
-                    assertTrue("Missing retained source: " + retained, Files.isRegularFile(sourceDirectory.resolve(retained + ".java")));
-                    assertTrue("Missing retained class: " + retained, loader.getMap().containsKey(retained + StringConstants.CLASS_FILE_SUFFIX));
-                }
-                Set<String> replacedEntries = loader.getMap().keySet().stream()
-                        .filter(entry -> !isClassOf(entry, retainedSources))
-                        .collect(Collectors.toSet());
-                deleteSourcesOfTheClassesOfTheJar(sourceDirectory, replacedEntries);
+                deleteSourcesOfTheClassesOfTheJar(sourceDirectory, loader.getMap().keySet());
             }
 
             CounterPrinter printer = new CounterPrinter();
@@ -796,10 +783,6 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
             for (String path : loader.getMap().keySet()) {
                 if (path.endsWith(StringConstants.CLASS_FILE_SUFFIX) && path.indexOf('$') == -1) {
                     String internalTypeName = ClassUtil.getInternalName(path);
-
-                    if (retainedSources.contains(internalTypeName)) {
-                        continue;
-                    }
 
                     // TODO DEBUG if (!internalTypeName.endsWith("/Debug")) continue;
                     //if (!internalTypeName.endsWith("/MapUtils")) continue;

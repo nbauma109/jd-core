@@ -44,11 +44,17 @@ public class InstanceMemberClassFinder {
 
     private boolean read(String internalName) {
         try {
-            if (!loader.canLoad(internalName)) {
-                return false;
+            JavaClass javaClass;
+            if (loader.canLoad(internalName)) {
+                javaClass = new ClassParser(new ByteArrayInputStream(loader.load(internalName)), internalName).parse();
+            } else {
+                try (var stream = ClassLoader.getPlatformClassLoader().getResourceAsStream(internalName + ".class")) {
+                    if (stream == null) {
+                        return false;
+                    }
+                    javaClass = new ClassParser(stream, internalName).parse();
+                }
             }
-
-            JavaClass javaClass = new ClassParser(new ByteArrayInputStream(loader.load(internalName)), internalName).parse();
             ConstantPool constants = javaClass.getConstantPool();
 
             for (org.apache.bcel.classfile.Attribute attribute : javaClass.getAttributes()) {

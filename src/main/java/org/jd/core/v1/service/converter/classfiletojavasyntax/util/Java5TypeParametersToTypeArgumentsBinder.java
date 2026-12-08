@@ -69,6 +69,7 @@ import org.jd.core.v1.service.converter.classfiletojavasyntax.model.javasyntax.e
 import org.jd.core.v1.service.converter.classfiletojavasyntax.model.javasyntax.expression.ClassFileNewExpression;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.model.javasyntax.expression.ClassFileSuperConstructorInvocationExpression;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.model.localvariable.AbstractLocalVariable;
+import org.jd.core.v1.service.converter.classfiletojavasyntax.model.localvariable.ObjectLocalVariable;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.util.TypeMaker.TypeTypes;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.visitor.AutoboxingVisitor;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.visitor.BaseTypeToTypeArgumentVisitor;
@@ -920,6 +921,23 @@ public final class Java5TypeParametersToTypeArgumentsBinder extends AbstractType
             BaseExpression parameters = mie.getParameters();
             Expression exp = mie.getExpression();
             Type expressionType = exp.getType();
+            if (exp instanceof ClassFileLocalVariableReferenceExpression local
+                    && local.getLocalVariable() instanceof ObjectLocalVariable variable
+                    && variable.wasOriginallyRaw() && expressionType instanceof ObjectType receiver
+                    && receiver.getInternalName().equals(mie.getInternalTypeName())
+                    && receiver.getTypeArguments() instanceof ObjectType inferred
+                    && parameterTypes instanceof GenericType parameter && parameters != null
+                    && parameters.size() == 1 && parameters.getFirst().getType() instanceof ObjectType actual
+                    && !typeMaker.isAssignable(contextualTypeBounds, inferred, actual)) {
+                TypeMaker.TypeTypes ownerTypes = typeMaker.makeTypeTypes(receiver.getInternalName());
+                if (ownerTypes != null && ownerTypes.getTypeParameters() != null && !ownerTypes.getTypeParameters().isList()
+                        && ownerTypes.getTypeParameters().getFirst().getIdentifier().equals(parameter.getName())
+                        && !(ownerTypes.getTypeParameters().getFirst() instanceof TypeParameterWithTypeBounds)) {
+                    // A raw local can receive heterogeneous values; do not lock its type to the first argument.
+                    expressionType = receiver.createType(TYPE_OBJECT);
+                    variable.setType(contextualTypeBounds, expressionType);
+                }
+            }
 
             if (mie.getTypeParameters() != null && parameters != null) {
                 // 'flatMap(list.spliterator(), f)': the type of the argument tells the call's type variables

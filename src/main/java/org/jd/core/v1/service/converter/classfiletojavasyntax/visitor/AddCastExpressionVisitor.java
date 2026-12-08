@@ -3438,6 +3438,11 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
             expression = new CastExpression(type, expression);
         }
 
+        if (!unique && type == TYPE_INT && TYPE_CHAR.equals(expression.getType())) {
+            // Retain the int overload when a char was widened in the bytecode.
+            expression = new CastExpression(TYPE_INT, expression);
+        }
+
         if (type == TYPE_BYTE) {
             if (expression.isIntegerConstantExpression()) {
                 expression = new CastExpression(TYPE_BYTE, expression);

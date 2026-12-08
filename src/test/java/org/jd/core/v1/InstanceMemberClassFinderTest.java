@@ -79,6 +79,14 @@ public class InstanceMemberClassFinderTest {
     }
 
     @Test
+    public void testPlatformInnerClassWhenMissingFromInputJar() {
+        String name = "javax/swing/text/AbstractDocument$DefaultDocumentEvent";
+        assertTrue(new InstanceMemberClassFinder(new FaultyLoader(name, null)).isInstanceMemberClass(name));
+        String staticName = "java/util/Map$Entry";
+        assertFalse(new InstanceMemberClassFinder(new FaultyLoader(staticName, null)).isInstanceMemberClass(staticName));
+    }
+
+    @Test
     public void testResultIsCached() {
         InstanceMemberClassFinder finder = finder();
 

@@ -192,6 +192,7 @@ public class ControlFlowGraphMaker {
         }
         int opcode;
         for (int offset=0; offset<length; offset++) {
+            int previousInstructionOffset = lastOffset;
             nextOffsets[lastOffset] = offset;
             lastOffset = offset;
 
@@ -299,7 +300,7 @@ public class ControlFlowGraphMaker {
                     offset += 2;
                     break;
                 case GOTO:
-                    char type = lastStatementOffset+1 == offset ? 'g' : 'G';
+                    char type = lastStatementOffset+1 == offset ? 'g' : patternStoreOffsets.contains(previousInstructionOffset) ? 'P' : 'G';
 
                     if (lastStatementOffset != -1) {
                         map[lastStatementOffset + 1] = MARK;
@@ -458,7 +459,7 @@ public class ControlFlowGraphMaker {
                     offset += 3;
                     break;
                 case GOTO_W:
-                    type = lastStatementOffset+1 == offset ? 'g' : 'G';
+                    type = lastStatementOffset+1 == offset ? 'g' : patternStoreOffsets.contains(previousInstructionOffset) ? 'P' : 'G';
 
                     branchOffset = offset + ((code[++offset] & 255) << 24 | (code[++offset] & 255) << 16 | (code[++offset] & 255) << 8 | code[++offset] & 255);
                     map[branchOffset] = MARK;
@@ -576,8 +577,13 @@ public class ControlFlowGraphMaker {
                     basicBlock.setNext(successor);
                     successor.getPredecessors().add(basicBlock);
                     break;
+                case 'P': // Goto immediately after an instanceof pattern binding
                 case 'G': // Goto in ternary operator
-                    basicBlock.setType(TYPE_GOTO_IN_TERNARY_OPERATOR);
+                    // A pattern binding has no independently printed statement, but its astore
+                    // consumes the cast value. A following jump need not carry a ternary result.
+                    basicBlock.setType(types[lastInstructionOffset] == 'P'
+                            && stackSlotDepths[basicBlock.getToOffset()] <= stackSlotDepths[basicBlock.getFromOffset()]
+                            ? TYPE_STATEMENTS : TYPE_GOTO_IN_TERNARY_OPERATOR);
                     successor = map[branchOffsets[lastInstructionOffset]];
                     basicBlock.setNext(successor);
                     successor.getPredecessors().add(basicBlock);

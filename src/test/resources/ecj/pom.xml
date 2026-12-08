@@ -107,7 +107,8 @@
         <artifactId>maven-compiler-plugin</artifactId>
         <version>3.13.0</version>
         <configuration>
-          <release>17</release>
+          <!-- The released ECJ includes the Java 23 Elements.DocCommentKind API. -->
+          <release>23</release>
           <testRelease>21</testRelease>
           <proc>none</proc>
           <testExcludes>

@@ -10,9 +10,6 @@ org/eclipse/jdt/internal/compiler/ast/Argument
 org/eclipse/jdt/internal/compiler/parser/Parser
 org/eclipse/jdt/internal/compiler/tool/EclipseFileManager
 
-# The APIs of the class need Java 23
-org/eclipse/jdt/internal/compiler/apt/model/ElementsImpl9
-
 # A method is not decompiled, or throws null
 org/eclipse/jdt/internal/compiler/ast/AND_AND_Expression
 org/eclipse/jdt/internal/compiler/ast/ConstructorDeclaration

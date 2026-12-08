@@ -145,8 +145,8 @@ jobs:
       - name: Remember JDK 8 home
         if: matrix.testMethod == 'testCommonsMath3' || matrix.testMethod == 'testSparkCore' || matrix.testMethod == 'testScribe' || matrix.testMethod == 'testJavaPoet'
         run: echo "JAVA8_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
-      - name: Set up JDK 25 for RSyntaxTextArea's upstream tests
-        if: matrix.testMethod == 'testRSyntaxTextArea'
+      - name: Set up JDK 25 for RSyntaxTextArea and ECJ upstream tests
+        if: matrix.testMethod == 'testRSyntaxTextArea' || matrix.testMethod == 'testECJ'
         uses: actions/setup-java@v6
         with:
           distribution: 'temurin'

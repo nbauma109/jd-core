@@ -378,8 +378,8 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
             copyJarWithoutSignature(is, unsignedCore, entry -> true);
         }
 
-        // The compiler tests need Java 21
-        assertEquals(0, runMaven(buildDir.toFile(), findJavaHome(21), "test", List.of(
+        // Rebuilding the complete API requires Java 23 or newer; use the CI JDK 25.
+        assertEquals(0, runMaven(buildDir.toFile(), findJavaHome(25), "test", List.of(
                 "-Dtests.dir=" + new File(repositoryDir, "org.eclipse.jdt.core.tests.compiler"),
                 "-Dreleased.jar=" + releasedJar,
                 "-Djdtcore.unsigned.jar=" + unsignedCore,

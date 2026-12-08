@@ -83,4 +83,89 @@ public class EcjSwitchInIfTest extends AbstractJdTest {
             }
         }
     }
+
+    /**
+     * Both tests of 'A && B' jump to the same 'else' block. Lines which are apart keep the tests in two 'if' statements: the block
+     * follows them, it is not the 'else' of the second one only, or the first one would fall into the next case.
+     * Without a shared block ('nested'), the 'if' statements keep their own.
+     */
+    @Test
+    public void testElseSharedByConditionsOnLinesApartInASwitchCase() throws Exception {
+        String name = "SharedElse";
+        String source = """
+                public class SharedElse {
+                    private String result = "";
+                    public String shared(int op, boolean flag, Object o, int bits) {
+                        switch (op) {
+                            case 14:
+                                if (flag) {
+                                    if (o instanceof String) {
+                                        result = "string";
+                                    } else if (o instanceof Integer &&
+                                            // the lines of the tests are apart
+                                            bits ==
+                                                    14) {
+                                        result = "both";
+                                    } else {
+                                        result = "neither";
+                                    }
+                                } else {
+                                    result = "off";
+                                }
+                                break;
+                            case 4:
+                                result = "next";
+                                break;
+                        }
+                        return result;
+                    }
+                    public String nested(int op, boolean flag, Object o, int bits) {
+                        switch (op) {
+                            case 14:
+                                if (flag) {
+                                    if (o instanceof Integer) {
+                                        // the lines of the tests are apart
+                                        if (bits == 14) {
+                                            result = "both";
+                                        } else {
+                                            result = "first only";
+                                        }
+                                    }
+                                } else {
+                                    result = "off";
+                                }
+                                break;
+                            case 4:
+                                result = "next";
+                                break;
+                        }
+                        return result;
+                    }
+                }
+                """;
+        InMemoryClassLoader original = new InMemoryClassLoader();
+        assertTrue(CompilerUtil.compileWithEclipse("17", original, new InMemoryJavaSourceFileObject(name, source)).isEmpty());
+        String printed = decompileSuccess(original, new NoLineNumberPrinter(), name);
+        InMemoryClassLoader rebuilt = new InMemoryClassLoader();
+        assertTrue(printed, CompilerUtil.compile("17", rebuilt, new InMemoryJavaSourceFileObject(name, printed)));
+
+        Class<?> before = original.findClassByInternalName(name);
+        Class<?> after = rebuilt.findClassByInternalName(name);
+
+        for (String method : new String[] {"shared", "nested"}) {
+            for (int op : new int[] {0, 4, 14}) {
+                for (boolean flag : new boolean[] {false, true}) {
+                    for (Object o : new Object[] {"s", 1, 'c'}) {
+                        for (int bits : new int[] {0, 14}) {
+                            assertEquals(printed, run(before, method, op, flag, o, bits), run(after, method, op, flag, o, bits));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private static Object run(Class<?> type, String method, Object... arguments) throws Exception {
+        return type.getMethod(method, int.class, boolean.class, Object.class, int.class).invoke(type.getConstructor().newInstance(), arguments);
+    }
 }

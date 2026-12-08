@@ -357,7 +357,9 @@ public abstract class ControlFlowGraphReducer {
 
             if (nextNext.matchType(GROUP_END) && nextNext.getFromOffset() < maxOffset) {
                 BasicBlock branchNext = branch.getNext();
-                if (nextNext.matchType(TYPE_SWITCH_BREAK) && branchNext.matchType(TYPE_SWITCH_BREAK) && next.matchType(TYPE_STATEMENTS) && branch.matchType(TYPE_STATEMENTS|TYPE_IF_ELSE)) {
+                if (nextNext.matchType(TYPE_SWITCH_BREAK) && branchNext.matchType(TYPE_SWITCH_BREAK) && next.matchType(TYPE_STATEMENTS) && branch.matchType(TYPE_STATEMENTS|TYPE_IF_ELSE)
+                        // A block which another condition reaches too is not the 'else' of this one only: it follows the 'if'
+                        && branch.getPredecessors().size() == 1) {
                     createIfElse(TYPE_IF_ELSE, basicBlock, next, nextLast, branch, branch, nextNext);
                 } else {
                     createIf(basicBlock, next, nextNext, branch);

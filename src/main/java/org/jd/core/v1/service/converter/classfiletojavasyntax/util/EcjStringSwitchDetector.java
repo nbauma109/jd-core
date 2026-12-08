@@ -7,7 +7,7 @@
 package org.jd.core.v1.service.converter.classfiletojavasyntax.util;
 
 import org.apache.bcel.Const;
-import org.apache.bcel.classfile.ConstantCP;
+import org.apache.bcel.classfile.ConstantMethodref;
 import org.apache.bcel.classfile.ConstantNameAndType;
 import org.apache.bcel.classfile.ConstantString;
 import org.apache.bcel.classfile.ConstantPool;
@@ -176,7 +176,7 @@ final class EcjStringSwitchDetector {
         }
 
         // Another constant (e.g. a class) is not a string
-        if (!(constants.getConstant(constantIndex) instanceof ConstantString)) {
+        if (constantIndex <= 0 || constantIndex >= constants.getLength() || !(constants.getConstant(constantIndex) instanceof ConstantString)) {
             return -1;
         }
 
@@ -227,7 +227,10 @@ final class EcjStringSwitchDetector {
     }
 
     private static boolean isMethod(ConstantPool constants, int index, String owner, String name, String descriptor) {
-        ConstantCP reference = constants.getConstant(index);
+        // The bytes before an integer switch need not be an invocation: they can be operands.
+        if (index <= 0 || index >= constants.getLength() || !(constants.getConstant(index) instanceof ConstantMethodref reference)) {
+            return false;
+        }
         ConstantNameAndType nameAndType = constants.getConstant(reference.getNameAndTypeIndex());
 
         return owner.equals(constants.getConstantString(reference.getClassIndex(), Const.CONSTANT_Class))

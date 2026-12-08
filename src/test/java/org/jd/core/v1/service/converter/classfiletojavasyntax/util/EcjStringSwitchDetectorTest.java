@@ -218,6 +218,16 @@ public class EcjStringSwitchDetectorTest {
     }
 
     @Test
+    public void testOperandBytesBeforeIntegerSwitchAreNotAMethodReference() {
+        for (int index : new int[] {0, 7214, aString, aClass}) {
+            Code code = new Code();
+            int switchStart = prelude(code, 1, index);
+            assertNull(EcjStringSwitchDetector.detect(constants(), code.toByteArray(), switchStart,
+                    new int[] {0, 1}, new int[] {DEFAULT_CODE, switchStart + 16}));
+        }
+    }
+
+    @Test
     public void testOnlyTheHashCodeOfAStringIsTheKey() {
         Code code = new Code();
         int switchStart = prelude(code, 1, equalsMethod);

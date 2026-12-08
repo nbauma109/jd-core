@@ -440,6 +440,26 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
         }
     }
 
+    /** The upstream FontUtilTest changes Swing's global default font and leaves it italic for subsequent tests.
+     * Restore the previous value even when the assertion fails, so the suite is independent of class execution order. */
+    private static void restoreFontTestDefaults(Path projectDir) throws IOException {
+        Path test = projectDir.resolve("src/test/java/org/fife/ui/rtextarea/FontUtilTest.java");
+        if (Files.isRegularFile(test)) {
+            String source = Files.readString(test);
+            String original = "UIManager.put(FontUtil.DEFAULT_FONT_KEY, font);\n\t\tAssertions.assertEquals(font, FontUtil.getDefaultMonospacedFont());";
+            String replacement = """
+                    Object previous = UIManager.put(FontUtil.DEFAULT_FONT_KEY, font);
+                            try {
+                                Assertions.assertEquals(font, FontUtil.getDefaultMonospacedFont());
+                            } finally {
+                                UIManager.put(FontUtil.DEFAULT_FONT_KEY, previous);
+                            }""";
+            if (source.contains(original)) {
+                Files.writeString(test, source.replace(original, replacement));
+            }
+        }
+    }
+
     /** @return the root directory of the repository, extracted from its .zip file for the tag, or for the commit of a release which has no tag */
     private static File downloadRepository(String repo, String tag, File repoDir) throws IOException {
         File projectDir = null;
@@ -734,6 +754,7 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
                 if (Files.exists(rtf) && !Files.exists(canonical)) {
                     Files.move(rtf, canonical);
                 }
+                restoreFontTestDefaults(projectDir.toPath());
             }
 
             // Some projects generate part of their sources from templates (e.g. gson's GsonBuildConfig): the

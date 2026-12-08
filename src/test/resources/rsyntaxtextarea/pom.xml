@@ -42,9 +42,8 @@
             <java.awt.headless>true</java.awt.headless>
           </systemPropertyVariables>
           <!-- TipWindowTest creates JFrame instances without a headless assumption; MatchedBracketPopupTest
-               calls dispose() after the headless assumption aborts setup. The other font/HTML expectations
-               also fail against the released jar in a headless Linux environment. -->
-          <test>*Test,!TipWindowTest,!MatchedBracketPopupTest,!TokenImplTest#testGetHTMLRepresentation_happyPath+testGetHTMLRepresentation_problemChars,!FoldIndicatorTest#testGetToolTipText_codeFoldingEnabledAndHoverOverCollapsedFold,!ThemeTest#testSave</test>
+               calls dispose() after the headless assumption aborts setup. -->
+          <test>*Test,!TipWindowTest,!MatchedBracketPopupTest</test>
         </configuration>
       </plugin>
     </plugins>

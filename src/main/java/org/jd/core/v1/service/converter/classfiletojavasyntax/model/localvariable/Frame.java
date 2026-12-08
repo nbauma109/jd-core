@@ -761,8 +761,10 @@ public class Frame {
             int toOffset = fs.getToOffset();
 
             for (Expression exp : init) {
+                int previousSize = expressions.size();
                 splitMultiAssignment(toOffset, undeclaredLocalVariablesInStatement, expressions, exp);
-                if (expressions.isEmpty()) {
+                // Every initializer must survive, including independent assignments after the first one.
+                if (expressions.size() == previousSize) {
                     expressions.add(exp);
                 }
             }

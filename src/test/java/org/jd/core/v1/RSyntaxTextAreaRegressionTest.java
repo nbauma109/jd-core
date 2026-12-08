@@ -7,6 +7,7 @@
 package org.jd.core.v1;
 
 import org.fife.ui.rsyntaxtextarea.RSyntaxTextArea;
+import org.apache.commons.math3.geometry.partitioning.AbstractRegion;
 import org.jd.core.v1.loader.ZipLoader;
 import org.jd.core.v1.printer.PlainTextPrinter;
 import org.junit.Test;
@@ -43,6 +44,18 @@ public class RSyntaxTextAreaRegressionTest {
         String source = decompile("rtextarea/SearchEngine");
         assertTrue(source.contains("ArrayList<Object> matches"));
         assertFalse(source.contains("ArrayList<Point> matches"));
+    }
+
+    @Test
+    public void testCompatibleParameterizedCollectionValues() throws Exception {
+        try (InputStream in = AbstractRegion.class.getProtectionDomain().getCodeSource().getLocation().openStream()) {
+            PlainTextPrinter printer = new PlainTextPrinter();
+            new ClassFileToJavaSourceDecompiler().decompile(new ZipLoader(in), printer,
+                    "org/apache/commons/math3/geometry/partitioning/AbstractRegion", Map.of());
+            String source = printer.toString();
+            assertTrue(source.contains("ArrayList<SubHyperplane<S>> plusList"));
+            assertTrue(source.contains("ArrayList<SubHyperplane<S>> minusList"));
+        }
     }
 
     @Test

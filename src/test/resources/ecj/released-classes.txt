@@ -7,7 +7,6 @@ org/eclipse/jdt/internal/compiler/lookup/Scope
 org/eclipse/jdt/internal/compiler/ast/LambdaExpression
 org/eclipse/jdt/internal/compiler/parser/Scanner
 org/eclipse/jdt/internal/compiler/ast/Argument
-org/eclipse/jdt/internal/compiler/parser/Parser
 org/eclipse/jdt/internal/compiler/tool/EclipseFileManager
 
 # A method is not decompiled, or throws null

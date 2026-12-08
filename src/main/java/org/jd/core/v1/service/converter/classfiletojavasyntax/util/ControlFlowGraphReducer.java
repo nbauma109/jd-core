@@ -879,6 +879,19 @@ public abstract class ControlFlowGraphReducer {
         return false;
     }
 
+    private static boolean skipsIntermediateCase(BasicBlock switchBlock, BasicBlock target) {
+        for (BasicBlock predecessor : target.getPredecessors()) {
+            if (predecessor != switchBlock && predecessor.getFromOffset() > switchBlock.getFromOffset()) {
+                for (SwitchCase other : switchBlock.getSwitchCases()) {
+                    if (predecessor.getToOffset() <= other.getOffset() && other.getOffset() < target.getFromOffset()) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
     private boolean reduceSwitchDeclaration(BitSet visited, BasicBlock basicBlock, BitSet jsrTargets) {
         SwitchCase defaultSC = null;
         int maxOffset = -1;
@@ -921,7 +934,11 @@ public abstract class ControlFlowGraphReducer {
 
         BasicBlock joinedBefore = joinedBeforeTheSwitch(basicBlock, lastSwitchCaseBasicBlock);
 
-        if (joinedBefore != null) {
+        // An earlier case can jump across another case to the default target.
+        // That target is the shared continuation inside the enclosing if.
+        boolean skipsCase = defaultSC != null && defaultSC.getBasicBlock() == end && end == lastSwitchCaseBasicBlock
+                && skipsIntermediateCase(basicBlock, end);
+        if (joinedBefore != null && !skipsCase) {
             end = joinedBefore;
         }
 

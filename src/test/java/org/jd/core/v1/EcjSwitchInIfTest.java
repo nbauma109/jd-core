@@ -8,6 +8,7 @@
 package org.jd.core.v1;
 
 import org.jd.core.v1.compiler.CompilerUtil;
+import org.jd.core.v1.compiler.InMemoryClassLoader;
 import org.jd.core.v1.compiler.InMemoryJavaSourceFileObject;
 import org.jd.core.v1.loader.ClassPathLoader;
 import org.jd.core.v1.loader.ZipLoader;
@@ -48,5 +49,38 @@ public class EcjSwitchInIfTest extends AbstractJdTest {
 
         assertTrue(source, source.contains("doCancelStart();"));
         assertTrue(source, source.contains("isStoppable is incorrectly implemented"));
+    }
+
+    @Test
+    public void testPreservesBreaksBeforeSharedContinuation() throws Exception {
+        String name = "SharedContinuation";
+        String source = """
+                public class SharedContinuation {
+                    public static int run(int key, boolean enabled) {
+                        int n = 0;
+                        if (enabled) {
+                            switch (key) {
+                                case 1: n += 3; break;
+                                case 2: n += 7; break;
+                                case 3: n += 11; break;
+                            }
+                            n *= 2;
+                        }
+                        return n;
+                    }
+                }
+                """;
+        InMemoryClassLoader original = new InMemoryClassLoader();
+        assertTrue(CompilerUtil.compileWithEclipse("17", original, new InMemoryJavaSourceFileObject(name, source)).isEmpty());
+        String printed = decompileSuccess(original, new NoLineNumberPrinter(), name);
+        InMemoryClassLoader rebuilt = new InMemoryClassLoader();
+        assertTrue(printed, CompilerUtil.compile("17", rebuilt, new InMemoryJavaSourceFileObject(name, printed)));
+        var before = original.findClassByInternalName(name).getMethod("run", int.class, boolean.class);
+        var after = rebuilt.findClassByInternalName(name).getMethod("run", int.class, boolean.class);
+        for (int key = 0; key <= 4; key++) {
+            for (boolean enabled : new boolean[] {false, true}) {
+                assertEquals(before.invoke(null, key, enabled), after.invoke(null, key, enabled));
+            }
+        }
     }
 }

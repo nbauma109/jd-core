@@ -4,7 +4,6 @@
 
 # The sources do not compile with javac
 org/eclipse/jdt/internal/compiler/lookup/Scope
-org/eclipse/jdt/internal/compiler/lookup/SourceTypeBinding
 org/eclipse/jdt/internal/compiler/lookup/MethodBinding
 org/eclipse/jdt/internal/compiler/flow/UnconditionalFlowInfo
 org/eclipse/jdt/internal/compiler/ast/LambdaExpression

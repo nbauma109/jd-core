@@ -928,7 +928,7 @@ public final class Java5TypeParametersToTypeArgumentsBinder extends AbstractType
                     && receiver.getTypeArguments() instanceof ObjectType inferred
                     && parameterTypes instanceof GenericType parameter && parameters != null
                     && parameters.size() == 1 && parameters.getFirst().getType() instanceof ObjectType actual
-                    && !typeMaker.isAssignable(contextualTypeBounds, inferred, actual)) {
+                    && !typeMaker.isRawTypeAssignable(inferred, actual)) {
                 TypeMaker.TypeTypes ownerTypes = typeMaker.makeTypeTypes(receiver.getInternalName());
                 if (ownerTypes != null && ownerTypes.getTypeParameters() != null && !ownerTypes.getTypeParameters().isList()
                         && ownerTypes.getTypeParameters().getFirst().getIdentifier().equals(parameter.getName())

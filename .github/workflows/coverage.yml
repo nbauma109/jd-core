@@ -60,6 +60,20 @@ jobs:
       - name: Build with Maven (excluding JarFileToJavaSourceTest)
         run: mvn "-Dtest=Test*,*Test,*Tests,*TestCase,!JarFileToJavaSourceTest" test jacoco:report --no-transfer-progress
 
+      - name: Report failing unit tests
+        if: failure()
+        run: |
+          if [ -d target/surefire-reports ]; then
+            grep -hE 'Tests run:.*(Failures: [1-9]|Errors: [1-9])|<<< (FAILURE|ERROR)' target/surefire-reports/*.txt || true
+          fi
+      - name: Keep failing unit test diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: unit-test-diagnostics-java-${{ matrix.java }}
+          path: target/surefire-reports/
+          if-no-files-found: warn
+
       - name: Name the coverage report (other tests)
         run: cp target/site/jacoco/jacoco.xml "target/site/jacoco/coverage-other-tests-java-${{ matrix.java }}.xml"
       - name: Keep the coverage report (other tests)

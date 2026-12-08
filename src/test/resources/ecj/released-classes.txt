@@ -8,11 +8,9 @@ org/eclipse/jdt/internal/compiler/lookup/SourceTypeBinding
 org/eclipse/jdt/internal/compiler/lookup/MethodBinding
 org/eclipse/jdt/internal/compiler/flow/UnconditionalFlowInfo
 org/eclipse/jdt/internal/compiler/ast/LambdaExpression
-org/eclipse/jdt/internal/compiler/lookup/WildcardBinding
 org/eclipse/jdt/internal/compiler/parser/Scanner
 org/eclipse/jdt/internal/compiler/ast/Argument
 org/eclipse/jdt/internal/compiler/parser/Parser
-org/eclipse/jdt/internal/compiler/classfmt/ClassFileReader
 org/eclipse/jdt/internal/compiler/tool/EclipseFileManager
 
 # The APIs of the class need Java 23

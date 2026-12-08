@@ -104,6 +104,7 @@ jobs:
           - testJSoup
           - testJUnit4
           - testMimecraft
+          - testRSyntaxTextArea
           - testScribe
           - testSparkCore
           - testLog4jApi

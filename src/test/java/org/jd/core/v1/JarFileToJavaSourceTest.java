@@ -227,6 +227,13 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
     }
 
     @Test
+    public void testRSyntaxTextArea() throws Exception {
+        String version = pomVersion("com.fifesoft", "rsyntaxtextarea");
+        testAtTag("https://github.com/bobbylight/RSyntaxTextArea", "rsyntaxtextarea", version,
+                "com.fifesoft", "rsyntaxtextarea", version, true, null, "RSyntaxTextArea");
+    }
+
+    @Test
     public void testScribe() throws Exception {
         // The library uses javax.xml.bind, which the JDK has no more after Java 8
         String version = pomVersion("org.scribe", "scribe");
@@ -708,6 +715,12 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
             if (layout.moduleDir() != null) {
                 // Maven resolves the parent pom through the default relativePath (../pom.xml)
                 projectDir = new File(projectDir, layout.moduleDir());
+            }
+
+            // RSyntaxTextArea uses Gradle; build its released classes and upstream tests with Maven.
+            Path replacementPom = Paths.get("src", "test", "resources", repoName, "pom.xml");
+            if (Files.isRegularFile(replacementPom)) {
+                Files.copy(replacementPom, projectDir.toPath().resolve("pom.xml"));
             }
 
             // Some projects generate part of their sources from templates (e.g. gson's GsonBuildConfig): the

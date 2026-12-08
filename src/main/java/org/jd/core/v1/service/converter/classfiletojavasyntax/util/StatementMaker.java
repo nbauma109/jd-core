@@ -1093,13 +1093,26 @@ public class StatementMaker {
         tryBlock.getExceptionHandlers().forEach(handler -> handlers.put(handler.getBasicBlock().getFromOffset(), handler.getInternalThrowableName()));
 
         return handlers.entrySet().stream().filter(handler -> handler.getValue() == null)
-                .anyMatch(handler -> Arrays.stream(code.getExceptionTable()).filter(entry -> handlers.containsKey(entry.getHandlerPC()))
-                        // the 'goto' (3 bytes) ends the range which the handler follows, or follows the range
-                        .anyMatch(entry -> jumpsOver(code.getCode(), entry.getEndPC() == handler.getKey() ? handler.getKey() - 3 : entry.getEndPC(), handler.getKey())));
+                .anyMatch(handler -> Arrays.stream(code.getExceptionTable()).anyMatch(entry -> {
+                    // The normal exit can be the goto of a nested protected range, while the
+                    // enclosing range also covers the nested catch handlers.
+                    boolean protectedByFinally = Arrays.stream(code.getExceptionTable())
+                            .anyMatch(outer -> outer.getHandlerPC() == handler.getKey()
+                                    && outer.getStartPC() <= entry.getStartPC()
+                                    && entry.getEndPC() <= outer.getEndPC());
+                    if (!handlers.containsKey(entry.getHandlerPC()) && !protectedByFinally) {
+                        return false;
+                    }
+                    int jump = entry.getEndPC() == handler.getKey() ? handler.getKey() - 3 : entry.getEndPC();
+                    return jumpsOver(code.getCode(), jump, handler.getKey())
+                            && (handlers.containsKey(entry.getHandlerPC())
+                                    || jump + (short) ((code.getCode()[jump + 1] & 255) << 8 | code.getCode()[jump + 2] & 255)
+                                            == tryBlock.getNext().getFromOffset());
+                }));
     }
 
     private static boolean jumpsOver(byte[] code, int jump, int offset) {
-        return (code[jump] & 255) == GOTO && jump + (short) ((code[jump + 1] & 255) << 8 | code[jump + 2] & 255) > offset;
+        return jump >= 0 && jump + 2 < code.length && (code[jump] & 255) == GOTO && jump + (short) ((code[jump + 1] & 255) << 8 | code[jump + 2] & 255) > offset;
     }
 
     protected void parseTry(WatchDog watchdog, BasicBlock basicBlock, Statements statements, Statements jumps, boolean jsr, boolean eclipse) {

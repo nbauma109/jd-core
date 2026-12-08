@@ -15,6 +15,8 @@ import org.apache.bcel.classfile.ConstantPool;
 import org.apache.bcel.classfile.LineNumber;
 import org.apache.bcel.classfile.LineNumberTable;
 import org.apache.bcel.classfile.Method;
+import org.apache.bcel.generic.ConstantPoolGen;
+import org.apache.bcel.generic.InstructionList;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.model.cfg.BasicBlock;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.model.cfg.BasicBlock.SwitchCase;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.model.cfg.ControlFlowGraph;
@@ -169,6 +171,7 @@ public class ControlFlowGraphMaker {
         ConstantPool constants = method.getConstantPool();
         byte[] code = attributeCode.getCode();
         int length = code.length;
+        int[] stackSlotDepths = stackSlotDepths(constants, code);
         BasicBlock[] map = new BasicBlock[length];
         char[] types = new char[length];                   // 'c' for conditional instruction, 'g' for goto, 't' for throw, 's' for switch, 'r' for return
         int[] nextOffsets = new int[length];               // Next instruction offsets
@@ -525,7 +528,7 @@ public class ControlFlowGraphMaker {
                         && lineNumberTable[i + 1].getLineNumber() == lineNumber;
 
                 // The Eclipse compiler goes back to the line of an operator inside its expression: no statement starts where values are on the stack
-                if (!syntheticFirstLineDip && lineNumber > lineNumberEntry.getLineNumber() && !leavesValuesOnTheStack(cfg, constants, code, map, offset)) {
+                if (!syntheticFirstLineDip && lineNumber > lineNumberEntry.getLineNumber() && !leavesValuesOnTheStack(stackSlotDepths, map, offset)) {
                     map[offset] = MARK;
                 }
 
@@ -741,7 +744,7 @@ public class ControlFlowGraphMaker {
         for (BasicBlock bb : basicBlocks) {
             next = bb.getNext();
             if (bb.getType() == TYPE_STATEMENTS && next.getPredecessors().size() == 1) {
-                if (next.getType() == TYPE_GOTO && ByteCodeUtil.evalStackDepth(constants, code, bb) > 0) {
+                if (next.getType() == TYPE_GOTO && stackSlotDepths[bb.getToOffset()] > stackSlotDepths[bb.getFromOffset()]) {
                     // Transform STATEMENTS and GOTO to GOTO_IN_TERNARY_OPERATOR
                     bb.setType(TYPE_GOTO_IN_TERNARY_OPERATOR);
                     bb.setToOffset(next.getToOffset());
@@ -753,7 +756,7 @@ public class ControlFlowGraphMaker {
                     if (bb.getNext().getNext() == bb) {
                         bb.setType(TYPE_STATEMENTS);
                     }
-                } else if (next.getType() == TYPE_CONDITIONAL_BRANCH && ByteCodeUtil.evalStackDepth(constants, code, bb) > 0) {
+                } else if (next.getType() == TYPE_CONDITIONAL_BRANCH && stackSlotDepths[bb.getToOffset()] > stackSlotDepths[bb.getFromOffset()]) {
                     // Merge STATEMENTS and CONDITIONAL_BRANCH
                     bb.setType(TYPE_CONDITIONAL_BRANCH);
                     bb.setToOffset(next.getToOffset());
@@ -773,14 +776,33 @@ public class ControlFlowGraphMaker {
     }
 
     /** @return true if the instructions between the previous start of a block and the offset leave values on the operand stack */
-    private static boolean leavesValuesOnTheStack(ControlFlowGraph cfg, ConstantPool constants, byte[] code, BasicBlock[] map, int offset) {
+    private static boolean leavesValuesOnTheStack(int[] stackSlotDepths, BasicBlock[] map, int offset) {
         int start = offset - 1;
 
         while (start > 0 && map[start] == null) {
             start--;
         }
-        // The block of these instructions only: it is not one of the graph
-        return ByteCodeUtil.evalStackDepth(constants, code, new BasicBlock(cfg, -1, TYPE_STATEMENTS, start, offset, false)) > 0;
+        return stackSlotDepths[offset] > stackSlotDepths[start];
+    }
+
+    /**
+     * Cumulative JVM operand-stack slot effects at instruction boundaries. Only differences
+     * within a basic block are used. Unlike expression counts, slot effects are exact even
+     * for category-2 duplication instructions such as DUP2_X1.
+     */
+    private static int[] stackSlotDepths(ConstantPool constants, byte[] code) {
+        ConstantPoolGen pool = new ConstantPoolGen(constants);
+        InstructionList instructions = new InstructionList(code);
+        int[] depths = new int[code.length + 1];
+        int depth = 0;
+        for (var handle : instructions) {
+            var instruction = handle.getInstruction();
+            depths[handle.getPosition()] = depth;
+            depth += instruction.produceStack(pool) - instruction.consumeStack(pool);
+        }
+        depths[code.length] = depth;
+        instructions.dispose();
+        return depths;
     }
 
     protected static boolean checkILOADForIINC(byte[] code, int offset, int index) {

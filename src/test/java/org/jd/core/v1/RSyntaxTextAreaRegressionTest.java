@@ -8,6 +8,7 @@ package org.jd.core.v1;
 
 import org.fife.ui.rsyntaxtextarea.RSyntaxTextArea;
 import org.apache.commons.math3.geometry.partitioning.AbstractRegion;
+import com.fasterxml.jackson.databind.JavaType;
 import org.jd.core.v1.loader.ZipLoader;
 import org.jd.core.v1.printer.PlainTextPrinter;
 import org.junit.Test;
@@ -55,6 +56,19 @@ public class RSyntaxTextAreaRegressionTest {
             String source = printer.toString();
             assertTrue(source.contains("ArrayList<SubHyperplane<S>> plusList"));
             assertTrue(source.contains("ArrayList<SubHyperplane<S>> minusList"));
+        }
+    }
+
+    @Test
+    public void testNullDoesNotWidenCollectionElementType() throws Exception {
+        try (InputStream in = JavaType.class.getProtectionDomain().getCodeSource().getLocation().openStream()) {
+            PlainTextPrinter printer = new PlainTextPrinter();
+            new ClassFileToJavaSourceDecompiler().decompile(new ZipLoader(in), printer,
+                    "com/fasterxml/jackson/databind/introspect/AnnotatedCreatorCollector", Map.of());
+            String source = printer.toString();
+            assertTrue(source.contains("List<AnnotatedConstructor> result;"));
+            assertTrue(source.contains("result = Collections.emptyList();"));
+            assertTrue(source.contains("List<AnnotatedMethod> result = new ArrayList"));
         }
     }
 

@@ -240,36 +240,29 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
 
     @Test
     public void testLog4jApi() throws Exception {
-        testLog4j("api", List.of("log4j-api-java9"), List.of());
+        testLog4j("api", List.of("log4j-api-java9"));
     }
 
     @Test
     public void testLog4jCore() throws Exception {
-        // These tests fail with the original sources too on the JDK which builds Log4j (upstream runs them on Java 8): the JDK has no JavaScript engine,
-        // it does not open its internals to the tests which change them, and one test of the rollover depends on timing
-        testLog4j("core", List.of("log4j-api-java9", "log4j-core-java9"), List.of("**/PatternSelectorTest.java", "**/ScriptAppenderSelectorTest.java",
-                "**/RollingAppenderDirectCronTest.java", "**/ScriptConditionTest.java", "**/DefaultRouteScriptAppenderTest.java",
-                "**/RoutesScriptAppenderTest.java", "**/EnvironmentArbiterTest.java", "**/ScriptArbiterTest.java", "**/ResolverUtilCustomProtocolTest.java",
-                "**/ScriptFileFilterPropertiesTest.java", "**/ScriptFileFilterTest.java", "**/ScriptFilterTest.java", "**/ScriptRefFilterTest.java"));
+        testLog4j("core", List.of("log4j-api-java9", "log4j-core-java9"));
     }
 
     /**
      * @param module the module of Log4j which is rebuilt: its unit tests are in the sibling module '-test'
-     * @param java9Modules the modules whose classes for Java 9 the jars of the build contain, without which the tests fail on a recent JDK
-     * @param excludedTests the patterns of the test classes which are not run
+     * @param java9Modules the modules whose classes for Java 9 the jars of the build contain
      */
-    private void testLog4j(String module, List<String> java9Modules, List<String> excludedTests) throws Exception {
+    private void testLog4j(String module, List<String> java9Modules) throws Exception {
         String version = pomVersion("org.apache.logging.log4j", "log4j-core");
-        Path excludes = Paths.get("target", "log4j-" + module + "-excluded-tests.txt").toAbsolutePath();
-
-        Files.createDirectories(excludes.getParent());
-        Files.write(excludes, excludedTests);
-
-        // Maven runs at the root, where the modules are. 'env.CI' would make the tests run with a Java 8 toolchain.
+        // Explicitly activate the upstream profile for modern Java: CI's env.CI would otherwise suppress it.
+        // It supplies Nashorn and opens JDK internals used by upstream tests.
+        List<String> arguments = new ArrayList<>(List.of("-Denv.CI=false", "-pl",
+                String.join(",", java9Modules) + ",log4j-" + module + "-test", "-am"));
+        if ("core".equals(module)) {
+            arguments.add("-Pjava8-incompat-fixes");
+        }
         testAtTag("https://github.com/apache/logging-log4j2", "logging-log4j2", "rel/" + version, "org.apache.logging.log4j", "log4j-" + module, version, true, null,
-                new ProjectLayout("log4j-" + module, ProjectLayout.DEFAULT_SOURCE_DIRECTORY, true, "package",
-                        List.of("-Denv.CI=false", "-Dsurefire.excludesFile=" + excludes,
-                                "-pl", String.join(",", java9Modules) + ",log4j-" + module + "-test", "-am")));
+                new ProjectLayout("log4j-" + module, ProjectLayout.DEFAULT_SOURCE_DIRECTORY, true, "package", arguments));
     }
 
     /**
@@ -572,7 +565,7 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
         command.add("--no-transfer-progress");
         if (javaHome == null) {
             command.add("-DargLine=--add-opens java.base/java.lang=ALL-UNNAMED --add-opens java.base/java.util=ALL-UNNAMED"
-                    + " --add-opens java.base/java.time=ALL-UNNAMED --add-opens java.base/java.time.chrono=ALL-UNNAMED"
+                    + " --add-opens java.base/java.net=ALL-UNNAMED --add-opens java.base/java.time=ALL-UNNAMED --add-opens java.base/java.time.chrono=ALL-UNNAMED"
                     + " --add-opens java.base/java.time.format=ALL-UNNAMED --add-opens java.base/java.time.temporal=ALL-UNNAMED"
                     + " --add-opens java.base/java.time.zone=ALL-UNNAMED --add-opens java.base/java.util.concurrent.atomic=ALL-UNNAMED");
         }

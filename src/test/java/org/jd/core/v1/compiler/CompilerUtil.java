@@ -3,6 +3,8 @@
  * This project is distributed under the GPLv3 license.
  * This is a Copyleft license that gives the user the right to use,
  * copy and modify the code freely for non-commercial purposes.
+ *
+ * Modified in 2026 by Nicolas Baumann (@nbauma109), with Claude Sonnet 5.5.
  */
 
 package org.jd.core.v1.compiler;
@@ -78,6 +80,12 @@ public class CompilerUtil {
             return List.of("The Eclipse compiler reported failure without an error diagnostic");
         }
         return errors;
+    }
+
+    /** Compiles with javac only, for the tests which depend on the bytecode of this compiler */
+    public static boolean compileWithJavac(String preferredJavaVersion, InMemoryClassLoader classLoader, InMemoryJavaSourceFileObject source)
+            throws Exception {
+        return compileWithCompiler(ToolProvider.getSystemJavaCompiler(), options(preferredJavaVersion), List.of(source), classLoader).compilationSuccess;
     }
 
     private static List<String> options(String preferredJavaVersion) {

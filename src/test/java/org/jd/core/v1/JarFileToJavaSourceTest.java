@@ -149,9 +149,7 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
     @Test
     public void testDiskLruCache() throws Exception {
         String version = pomVersion("com.jakewharton", "disklrucache");
-        // One test expects ThreadPoolExecutor.getTaskCount, which is documented as approximate, to be exact: the released jar gives it 2 instead of 1 too
-        ProjectLayout layout = new ProjectLayout(null, ProjectLayout.DEFAULT_SOURCE_DIRECTORY, false, "test", List.of("-Dtest=!DiskLruCacheTest#shrinkMaxSizeEvicts"));
-        testAtTag("https://github.com/JakeWharton/DiskLruCache", "DiskLruCache", "disklrucache-" + version, "com.jakewharton", "disklrucache", version, true, null, layout);
+        testAtTag("https://github.com/JakeWharton/DiskLruCache", "DiskLruCache", "disklrucache-" + version, "com.jakewharton", "disklrucache", version, true, null);
     }
 
     @Test
@@ -233,10 +231,7 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
     public void testScribe() throws Exception {
         // The library uses javax.xml.bind, which the JDK has no more after Java 8
         String version = pomVersion("org.scribe", "scribe");
-        // One test expects an order of the entries of a HashMap which the released jar does not give either
-        ProjectLayout layout = new ProjectLayout(null, ProjectLayout.DEFAULT_SOURCE_DIRECTORY, false, "test",
-                List.of("-Dtest=!HeaderExtractorTest#shouldExtractStandardHeader"));
-        testAtTag("https://github.com/scribejava/scribejava", "scribejava", version, "org.scribe", "scribe", version, true, findJava8Home(), layout);
+        testAtTag("https://github.com/scribejava/scribejava", "scribejava", version, "org.scribe", "scribe", version, true, findJava8Home());
     }
 
     @Test
@@ -468,6 +463,27 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
         Files.writeString(test, source.replace("import java.util.ArrayList;", "import java.awt.event.ActionEvent;\nimport java.util.ArrayList;")
                 .replace("import javax.swing.event.DocumentEvent;", "import javax.swing.SwingUtilities;\nimport javax.swing.event.DocumentEvent;")
                 .replace(original, replacement));
+    }
+
+    /** Backport deterministic assertions to the legacy upstream releases; both original tests fail on released bytecode. */
+    private static void isolateLegacyTests(Path projectDir, String repoName) throws IOException {
+        if ("scribejava".equals(repoName)) {
+            replaceTestAssertion(projectDir.resolve("src/test/java/org/scribe/extractors/HeaderExtractorTest.java"),
+                    "    assertEquals(expected, header);",
+                    "    assertTrue(header.startsWith(\"OAuth \"));\n    String[] expectedParameters = expected.substring(\"OAuth \".length()).split(\", \");\n    String[] actualParameters = header.substring(\"OAuth \".length()).split(\", \");\n    java.util.Arrays.sort(expectedParameters);\n    java.util.Arrays.sort(actualParameters);\n    assertArrayEquals(expectedParameters, actualParameters);");
+        } else if ("DiskLruCache".equals(repoName)) {
+            replaceTestAssertion(projectDir.resolve("src/test/java/com/jakewharton/disklrucache/DiskLruCacheTest.java"),
+                    "    assertThat(cache.executorService.getTaskCount()).isEqualTo(1);\n    cache.executorService.purge();",
+                    "    // Wait behind the cleanup scheduled by setMaxSize, without triggering cleanup ourselves.\n    cache.executorService.submit(new Runnable() {\n      @Override public void run() { }\n    }).get(10, java.util.concurrent.TimeUnit.SECONDS);\n    assertThat(cache.size()).isEqualTo(8);\n    assertAbsent(\"a\");\n    assertValue(\"b\", \"bb\", \"bbbb\");\n    assertValue(\"c\", \"c\", \"c\");");
+        }
+    }
+
+    private static void replaceTestAssertion(Path test, String original, String replacement) throws IOException {
+        String source = Files.readString(test);
+        if (!source.contains(original)) {
+            throw new IOException("Unexpected upstream test source: " + test);
+        }
+        Files.writeString(test, source.replace(original, replacement));
     }
 
     /**
@@ -819,6 +835,7 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
             if (projectDir != null && runUnitTests) {
                 Path sourceDirectory = Paths.get(projectDir.getPath(), layout.sourceDirectory());
                 prepareSourceOnlyTestFixtures(projectDir.toPath(), repoName);
+                isolateLegacyTests(projectDir.toPath(), repoName);
                 deleteSourcesOfTheClassesOfTheJar(sourceDirectory, loader.getMap().keySet());
             }
 

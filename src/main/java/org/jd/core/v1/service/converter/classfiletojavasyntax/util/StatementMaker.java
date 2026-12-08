@@ -404,12 +404,12 @@ public class StatementMaker {
                 condition = stack.pop();
                 backup = new DefaultStack<>(stack);
                 watchdog.check(basicBlock, basicBlock.getSub1());
-                exp1 = makeExpression(watchdog, basicBlock.getSub1(), statements, jumps);
+                exp1 = makeTernaryOperand(watchdog, basicBlock.getSub1(), statements, jumps);
                 if (stack.size() != backup.size()) {
                     stack.copy(backup);
                 }
                 watchdog.check(basicBlock, basicBlock.getSub2());
-                exp2 = makeExpression(watchdog, basicBlock.getSub2(), statements, jumps);
+                exp2 = makeTernaryOperand(watchdog, basicBlock.getSub2(), statements, jumps);
                 stack.push(parseTernaryOperator(basicBlock.getFirstLineNumber(), condition, exp1, exp2));
                 parseByteCode(basicBlock, statements);
                 break;
@@ -420,12 +420,12 @@ public class StatementMaker {
                 condition = stack.pop();
                 backup = new DefaultStack<>(stack);
                 watchdog.check(basicBlock, basicBlock.getSub1());
-                exp1 = makeExpression(watchdog, basicBlock.getSub1(), statements, jumps);
+                exp1 = makeTernaryOperand(watchdog, basicBlock.getSub1(), statements, jumps);
                 if (stack.size() != backup.size()) {
                     stack.copy(backup);
                 }
                 watchdog.check(basicBlock, basicBlock.getSub2());
-                exp2 = makeExpression(watchdog, basicBlock.getSub2(), statements, jumps);
+                exp2 = makeTernaryOperand(watchdog, basicBlock.getSub2(), statements, jumps);
                 stack.push(parseTernaryOperator(basicBlock.getFirstLineNumber(), condition, exp1, exp2));
                 watchdog.check(basicBlock, basicBlock.getNext());
                 makeStatements(watchdog, basicBlock.getNext(), statements, jumps);
@@ -1844,6 +1844,20 @@ public class StatementMaker {
                     break;
             }
         }
+    }
+
+    /** A store followed by a load of the same local in a ternary arm is an assignment
+     * expression in that arm, not an unconditional statement before the test. */
+    private Expression makeTernaryOperand(WatchDog watchdog, BasicBlock block, Statements statements, Statements jumps) {
+        int size = statements.size();
+        Expression operand = makeExpression(watchdog, block, statements, jumps);
+        if (statements.size() == size + 1 && operand instanceof ClassFileLocalVariableReferenceExpression reference
+                && isAssignmentTo(statements.getLast(), reference.getLocalVariable())) {
+            Expression assignment = statements.getLast().getExpression();
+            statements.removeLast();
+            return assignment;
+        }
+        return operand;
     }
 
     protected Expression parseTernaryOperator(int lineNumber, Expression condition, Expression exp1, Expression exp2) {

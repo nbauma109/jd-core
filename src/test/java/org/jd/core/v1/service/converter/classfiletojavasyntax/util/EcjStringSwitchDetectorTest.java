@@ -136,6 +136,12 @@ public class EcjStringSwitchDetectorTest {
     }
 
     @Test
+    public void testTheStringConstantIndexIsWithinThePool() {
+        assertNull(detect(1, false, 0, equalsMethod, "Aa".hashCode(), DEFAULT_CODE));
+        assertNull(detect(1, true, constants().getLength(), equalsMethod, "Aa".hashCode(), DEFAULT_CODE));
+    }
+
+    @Test
     public void testTheComparisonIsStringEquals() {
         assertNull(detect(1, false, aString, lengthMethod, "Aa".hashCode(), DEFAULT_CODE));
     }

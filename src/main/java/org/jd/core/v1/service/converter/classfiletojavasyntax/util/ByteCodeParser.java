@@ -1591,7 +1591,11 @@ public class ByteCodeParser {
 
     private void parsePUT(Statements statements, DefaultStack<Expression> stack, int lineNumber, FieldReferenceExpression fr, Expression valueRef) {
         if (valueRef.isNewArray()) {
+            Expression oldValueRef = valueRef;
             valueRef = NewArrayMaker.make(statements, valueRef);
+            if (oldValueRef != valueRef) {
+                stack.replace(oldValueRef, valueRef);
+            }
         }
 
         // javac narrows a boolean compound-assignment's int result with i2b (there is no dedicated

@@ -84,9 +84,7 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
     @Test
     public void testCommonsIO() throws Exception {
         String version = pomVersion("commons-io", "commons-io");
-        // The tests of URIOrigin which get a page of a web site (http://google.com/), which answers 429 to the runners of the CI when they ask too often
-        ProjectLayout layout = new ProjectLayout(null, ProjectLayout.DEFAULT_SOURCE_DIRECTORY, false, "test", List.of("-Dtest=!URIOriginTest#testGetInputStrea*"));
-        testAtTag("https://github.com/apache/commons-io", "commons-io", "rel/commons-io-" + version, "commons-io", "commons-io", version, true, null, layout);
+        testAtTag("https://github.com/apache/commons-io", "commons-io", "rel/commons-io-" + version, "commons-io", "commons-io", version, true, null);
     }
 
     @Test
@@ -140,10 +138,7 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
     @Test
     public void testCommonsText() throws Exception {
         String version = pomVersion("org.apache.commons", "commons-text");
-        // The URL lookup test requires a reliable HTTPS endpoint; the source-count test uses a dedicated fixture.
-        ProjectLayout layout = new ProjectLayout(null, ProjectLayout.DEFAULT_SOURCE_DIRECTORY, false, "test",
-                List.of("-Dtest=!UrlStringLookupTest#testHttpScheme"));
-        testAtTag("https://github.com/apache/commons-text", "commons-text", "rel/commons-text-" + version, "org.apache.commons", "commons-text", version, true, null, layout);
+        testAtTag("https://github.com/apache/commons-text", "commons-text", "rel/commons-text-" + version, "org.apache.commons", "commons-text", version, true, null);
     }
 
     @Test
@@ -463,6 +458,20 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
         Files.writeString(test, source.replace("import java.util.ArrayList;", "import java.awt.event.ActionEvent;\nimport java.util.ArrayList;")
                 .replace("import javax.swing.event.DocumentEvent;", "import javax.swing.SwingUtilities;\nimport javax.swing.event.DocumentEvent;")
                 .replace(original, replacement));
+    }
+
+    /** Keep the upstream network tests protocol-equivalent while removing their external service dependency. */
+    private static void configureLocalWebTests(Path projectDir, String repoName, LocalWebFixture fixture) throws IOException {
+        if ("commons-io".equals(repoName)) {
+            Path test = projectDir.resolve("src/test/java/org/apache/commons/io/build/URIOriginTest.java");
+            replaceTestAssertion(test, "http://1.1.1.1", fixture.ipUrl());
+            replaceTestAssertion(test, "http://google.com", fixture.httpUrl());
+            replaceTestAssertion(test, "https://apache.org", fixture.httpsUrl());
+        } else if ("commons-text".equals(repoName)) {
+            Path test = projectDir.resolve("src/test/java/org/apache/commons/text/lookup/UrlStringLookupTest.java");
+            replaceTestAssertion(test, "UTF-8:https://www.apache.org", "UTF-8:" + fixture.httpsUrl() + "/apache");
+            replaceTestAssertion(test, "UTF-8:https://www.google.com", "UTF-8:" + fixture.httpsUrl() + "/google");
+        }
     }
 
     /** Backport deterministic assertions to the legacy upstream releases; both original tests fail on released bytecode. */
@@ -931,11 +940,17 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
                     relaxInheritedCompilerChecks(Paths.get(projectDir.getPath(), "pom.xml"));
                 }
 
-                // Compile and run tests
-                int exitCode = runMaven(layout.runFromRepositoryRoot() ? repositoryDir : projectDir, testJavaHome, layout.mavenPhase(), layout.mavenArguments());
-
-                // Check result
-                assertEquals(0, exitCode);
+                // Use real loopback HTTP and HTTPS endpoints rather than suppressing network-dependent tests.
+                boolean needsWebFixture = "commons-io".equals(repoName) || "commons-text".equals(repoName);
+                try (LocalWebFixture fixture = needsWebFixture ? new LocalWebFixture(projectDir.toPath().resolve("target/jd-core-web-fixture")) : null) {
+                    List<String> arguments = new ArrayList<>(layout.mavenArguments());
+                    if (fixture != null) {
+                        configureLocalWebTests(projectDir.toPath(), repoName, fixture);
+                        arguments.addAll(fixture.mavenArguments());
+                    }
+                    int exitCode = runMaven(layout.runFromRepositoryRoot() ? repositoryDir : projectDir, testJavaHome, layout.mavenPhase(), arguments);
+                    assertEquals(0, exitCode);
+                }
             }
 
             long time9 = System.currentTimeMillis();

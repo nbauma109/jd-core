@@ -18,6 +18,18 @@ public class GuardedAssignmentTest {
         String name = "GuardedAssignment";
         String source = """
                 public class GuardedAssignment {
+                    static int cursor;
+                    public static int guardedPop(Object value) {
+                        cursor = 1;
+                        int[] values = {3, 5};
+                        int result = 0;
+                        if (check(value)) {
+                            result = values[cursor--];
+                            int next;
+                            if ((next = values[cursor--]) != 0) result += next;
+                        }
+                        return result + cursor;
+                    }
                     static boolean check(Object value) { return value instanceof String; }
                     public static int guarded(Object value) {
                         if (check(value)) {
@@ -42,7 +54,7 @@ public class GuardedAssignmentTest {
         assertTrue(printer.toString(), CompilerUtil.compile("17", rebuilt, new InMemoryJavaSourceFileObject(name, printer.toString())));
         Class<?> before = original.findClassByInternalName(name);
         Class<?> after = rebuilt.findClassByInternalName(name);
-        for (String method : List.of("guarded", "inline")) {
+        for (String method : List.of("guarded", "inline", "guardedPop")) {
             for (Object value : new Object[] {null, 42, "", " hi "}) {
                 assertEquals(before.getMethod(method, Object.class).invoke(null, value), after.getMethod(method, Object.class).invoke(null, value));
             }

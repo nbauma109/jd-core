@@ -267,7 +267,9 @@ public class ControlFlowGraphMaker {
                     break;
                 case PUTSTATIC, PUTFIELD:
                     offset += 2;
-                    lastStatementOffset = offset;
+                    if (stackSlotDepths[offset + 1] <= stackSlotDepths[lastStatementOffset + 1]) {
+                        lastStatementOffset = offset;
+                    }
                     break;
                 case INVOKEVIRTUAL, INVOKESPECIAL, INVOKESTATIC:
                     ConstantCP constantMemberRef = constants.getConstant( (code[++offset] & 255) << 8 | code[++offset] & 255 );

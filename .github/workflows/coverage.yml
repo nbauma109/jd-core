@@ -165,7 +165,12 @@ jobs:
             --exclude='resolver-status.properties' \
             "$HOME/.m2/repository/" target/m2-local/
       - name: Build with Maven (JarFileToJavaSourceTest#${{ matrix.testMethod }})
-        run: mvn "-Dtest=JarFileToJavaSourceTest#${{ matrix.testMethod }}" test jacoco:report --no-transfer-progress
+        run: |
+          if [ "${{ matrix.testMethod }}" = "testRSyntaxTextArea" ]; then
+            xvfb-run -a mvn "-Dtest=JarFileToJavaSourceTest#${{ matrix.testMethod }}" test jacoco:report --no-transfer-progress
+          else
+            mvn "-Dtest=JarFileToJavaSourceTest#${{ matrix.testMethod }}" test jacoco:report --no-transfer-progress
+          fi
 
       - name: Name the coverage report (JarFileToJavaSourceTest#${{ matrix.testMethod }})
         run: cp target/site/jacoco/jacoco.xml "target/site/jacoco/coverage-jarfile-java-${{ matrix.java }}-${{ matrix.testMethod }}.xml"

@@ -2091,8 +2091,8 @@ public class StatementMaker {
      * it is exactly the statement captured in {@link #labeledMergeTargets} while rendering) and to each break
      * site (also matched by object identity - the jump statements already sit exactly where they were
      * rendered), recording the full path (container list + index) to each. The deepest list that lies on all
-     * of those paths is the scope to wrap: replace its first {@code targetIndex} elements (where
-     * {@code targetIndex} is where the branch toward the target sits in that list) with a single
+     * of those paths is the scope to wrap: replace the elements from the earliest break site up to {@code targetIndex}
+     * (where {@code targetIndex} is the target in that list) with a single
      * {@link LabelStatement} wrapping them, leaving the target and anything after it unwrapped, continuing
      * immediately after the label's closing brace exactly as forward control flow requires.</p>
      */
@@ -2132,10 +2132,14 @@ public class StatementMaker {
             }
 
             if (allPrecedeTarget) {
-                List<Statement> prefix = new ArrayList<>(candidateList.subList(0, targetIndex));
-                candidateList.subList(0, targetIndex).clear();
+                int firstBreakIndex = targetIndex;
+                for (List<PathStep> breakPath : breakPaths) {
+                    firstBreakIndex = Math.min(firstBreakIndex, breakPath.get(depth).index());
+                }
+                List<Statement> prefix = new ArrayList<>(candidateList.subList(firstBreakIndex, targetIndex));
+                candidateList.subList(firstBreakIndex, targetIndex).clear();
                 BaseStatement labelBody = prefix.size() == 1 ? prefix.get(0) : new Statements(prefix);
-                candidateList.add(0, new LabelStatement(label, labelBody));
+                candidateList.add(firstBreakIndex, new LabelStatement(label, labelBody));
                 return true;
             }
         }

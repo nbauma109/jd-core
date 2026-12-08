@@ -24,5 +24,4 @@ org/eclipse/jdt/internal/compiler/codegen/CodeStream
 org/eclipse/jdt/internal/compiler/lookup/ImplicitNullAnnotationVerifier
 
 # The tests fail or hang with the class
-org/eclipse/jdt/internal/compiler/lookup/ParameterizedGenericMethodBinding
 org/eclipse/jdt/internal/compiler/lookup/ReferenceBinding

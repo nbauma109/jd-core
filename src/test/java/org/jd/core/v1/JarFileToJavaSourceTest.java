@@ -107,10 +107,7 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
     @Test
     public void testCommonsLang3() throws Exception {
         String version = classpathVersion(StringUtils.class);
-        // FastTimeZoneTest.testJavadocReflectsLenientBehavior searches the Javadoc in the source file, which the decompiler cannot restore
-        ProjectLayout layout = new ProjectLayout(null, ProjectLayout.DEFAULT_SOURCE_DIRECTORY, false, "test",
-                List.of("-Dtest=!FastTimeZoneTest#testJavadocReflectsLenientBehavior"));
-        testAtTag("https://github.com/apache/commons-lang", "commons-lang", "rel/commons-lang-" + version, "org.apache.commons", "commons-lang3", version, true, null, layout);
+        testAtTag("https://github.com/apache/commons-lang", "commons-lang", "rel/commons-lang-" + version, "org.apache.commons", "commons-lang3", version, true, null);
     }
 
     @Test
@@ -143,10 +140,9 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
     @Test
     public void testCommonsText() throws Exception {
         String version = pomVersion("org.apache.commons", "commons-text");
-        // One test of the entity arrays parses the lines of the source file, which carry the line numbers of the decompiler,
-        // and one test of the URL lookup gets a page of a web site, which the network of the runner does not always give
+        // The URL lookup test requires a reliable HTTPS endpoint; the source-count test uses a dedicated fixture.
         ProjectLayout layout = new ProjectLayout(null, ProjectLayout.DEFAULT_SOURCE_DIRECTORY, false, "test",
-                List.of("-Dtest=!EntityArraysTest#testForDuplicatedDeclaredMapKeys,!UrlStringLookupTest#testHttpScheme"));
+                List.of("-Dtest=!UrlStringLookupTest#testHttpScheme"));
         testAtTag("https://github.com/apache/commons-text", "commons-text", "rel/commons-text-" + version, "org.apache.commons", "commons-text", version, true, null, layout);
     }
 
@@ -474,6 +470,40 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
                 .replace(original, replacement));
     }
 
+    /**
+     * These assertions inspect source-only information, not decompiled syntax. Preserve the original input as a text
+     * fixture outside the production source tree. EntityArraysTest still compares the original number of put calls
+     * with the size of the actual rebuilt maps; only its expected-value input changes.
+     */
+    private static void prepareSourceOnlyTestFixtures(Path projectDir, String repoName) throws IOException {
+        if ("commons-lang".equals(repoName)) {
+            preserveSourceFixture(projectDir, "org/apache/commons/lang3/time/FastTimeZone",
+                    "org/apache/commons/lang3/time/FastTimeZoneTest.java",
+                    "src/main/java/org/apache/commons/lang3/time/FastTimeZone.java",
+                    "src/test/resources/jd-core-source-fixture/org/apache/commons/lang3/time/FastTimeZone.java.txt");
+        } else if ("commons-text".equals(repoName)) {
+            preserveSourceFixture(projectDir, "org/apache/commons/text/translate/EntityArrays",
+                    "org/apache/commons/text/translate/EntityArraysTest.java",
+                    "\"src/main/java/\" + packageDirectory + \"/EntityArrays.java\"",
+                    "\"src/test/resources/jd-core-source-fixture/\" + packageDirectory + \"/EntityArrays.java.txt\"");
+        }
+    }
+
+    private static void preserveSourceFixture(Path projectDir, String productionClass, String testName,
+            String originalPathExpression, String fixturePathExpression) throws IOException {
+        Path test = projectDir.resolve("src/test/java").resolve(testName);
+        String testSource = Files.readString(test);
+        // Older releases may not yet have the source-only test.
+        if (!testSource.contains(originalPathExpression)) {
+            return;
+        }
+        Path fixture = projectDir.resolve("src/test/resources/jd-core-source-fixture")
+                .resolve(productionClass + ".java.txt");
+        Files.createDirectories(fixture.getParent());
+        Files.copy(projectDir.resolve("src/main/java").resolve(productionClass + ".java"), fixture);
+        Files.writeString(test, testSource.replace(originalPathExpression, fixturePathExpression));
+    }
+
     /** @return the root directory of the repository, extracted from its .zip file for the tag, or for the commit of a release which has no tag */
     private static File downloadRepository(String repo, String tag, File repoDir) throws IOException {
         File projectDir = null;
@@ -788,6 +818,7 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
 
             if (projectDir != null && runUnitTests) {
                 Path sourceDirectory = Paths.get(projectDir.getPath(), layout.sourceDirectory());
+                prepareSourceOnlyTestFixtures(projectDir.toPath(), repoName);
                 deleteSourcesOfTheClassesOfTheJar(sourceDirectory, loader.getMap().keySet());
             }
 

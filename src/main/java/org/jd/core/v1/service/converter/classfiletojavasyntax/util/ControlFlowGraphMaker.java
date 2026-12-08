@@ -238,7 +238,9 @@ public class ControlFlowGraphMaker {
                 case ISTORE, LSTORE, FSTORE, DSTORE, ASTORE:
                     boolean patternStore = patternStoreOffsets.contains(offset);
                     offset++;
-                    if (!patternStore) {
+                    // A duplicated assignment result remains part of the following expression.
+                    // Keep the previous complete statement boundary, not the embedded store.
+                    if (!patternStore && stackSlotDepths[offset + 1] <= stackSlotDepths[lastStatementOffset + 1]) {
                         lastStatementOffset = offset;
                     }
                     break;
@@ -250,7 +252,7 @@ public class ControlFlowGraphMaker {
                      IASTORE, LASTORE, FASTORE, DASTORE, AASTORE, BASTORE, CASTORE, SASTORE,
                      POP, POP2,
                      MONITORENTER, MONITOREXIT:
-                    if (!patternStoreOffsets.contains(offset)) {
+                    if (!patternStoreOffsets.contains(offset) && stackSlotDepths[offset + 1] <= stackSlotDepths[lastStatementOffset + 1]) {
                         lastStatementOffset = offset;
                     }
                     break;

@@ -230,7 +230,7 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
     public void testRSyntaxTextArea() throws Exception {
         String version = pomVersion("com.fifesoft", "rsyntaxtextarea");
         testAtTag("https://github.com/bobbylight/RSyntaxTextArea", "rsyntaxtextarea", version,
-                "com.fifesoft", "rsyntaxtextarea", version, true, null, "RSyntaxTextArea");
+                "com.fifesoft", "rsyntaxtextarea", version, true, findJavaHome(25), "RSyntaxTextArea");
     }
 
     @Test
@@ -697,11 +697,12 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
     	}
         File projectDir = null;
         File repositoryDir = null;
-        // These generated JFlex lexers contain methods whose control flow is not reducible yet.
-        // Keep their matching upstream sources while testing the rest of the released jar.
-        Set<String> retainedSources = "rsyntaxtextarea".equals(repoName) ? Set.of(
-                "org/fife/ui/rsyntaxtextarea/modes/RubyTokenMaker",
-                "org/fife/ui/rsyntaxtextarea/modes/MxmlTokenMaker") : Set.of();
+        // Keep the matching upstream sources for the classes which cannot be rebuilt correctly yet.
+        Set<String> retainedSources = "rsyntaxtextarea".equals(repoName)
+                ? Files.readAllLines(Paths.get("src/test/resources/rsyntaxtextarea/retained-sources.txt")).stream()
+                        .filter(line -> !line.isBlank() && !line.startsWith("#"))
+                        .collect(Collectors.toSet())
+                : Set.of();
         if (repoName != null && runUnitTests) {
             File repoDir = new File("target/" + repoName);  // Directory for extracted project files
 
@@ -726,6 +727,13 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
             Path replacementPom = Paths.get("src", "test", "resources", repoName, "pom.xml");
             if (Files.isRegularFile(replacementPom)) {
                 Files.copy(replacementPom, projectDir.toPath().resolve("pom.xml"));
+                // The 4.0.2 tag has this package-private class in a file with different capitalization.
+                Path sourceDir = projectDir.toPath().resolve(layout.sourceDirectory());
+                Path rtf = sourceDir.resolve("org/fife/ui/rsyntaxtextarea/RTfToText.java");
+                Path canonical = rtf.resolveSibling("RtfToText.java");
+                if (Files.exists(rtf) && !Files.exists(canonical)) {
+                    Files.move(rtf, canonical);
+                }
             }
 
             // Some projects generate part of their sources from templates (e.g. gson's GsonBuildConfig): the

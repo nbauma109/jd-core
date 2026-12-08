@@ -460,6 +460,20 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
         }
     }
 
+    /** Backport the upstream test isolation fix: use the editor belonging to the document and run on the EDT. */
+    private static void isolateInsertBreakTest(Path projectDir) throws IOException {
+        Path test = projectDir.resolve("src/test/java/org/fife/ui/rsyntaxtextarea/RSyntaxDocumentTest.java");
+        String source = Files.readString(test);
+        String original = "\tvoid testInsertBreakSpecialHandling() {\n\n\t\tString syntaxStyle = SyntaxConstants.SYNTAX_STYLE_C;\n\t\tdoc = new RSyntaxDocument(syntaxStyle);\n\t\tAssertions.assertTrue(doc.insertBreakSpecialHandling(null));\n\n\t\t// Language that does not use curly braces\n\t\tsyntaxStyle = SyntaxConstants.SYNTAX_STYLE_XML;\n\t\tdoc.setSyntaxStyle(syntaxStyle);\n\t\tAssertions.assertFalse(doc.insertBreakSpecialHandling(null));\n\n\t}";
+        String replacement = "\tvoid testInsertBreakSpecialHandling() throws Exception {\n\t\tSwingUtilities.invokeAndWait(() -> {\n\n\t\t\tString syntaxStyle = SyntaxConstants.SYNTAX_STYLE_C;\n\t\t\tdoc = new RSyntaxDocument(syntaxStyle);\n\t\t\tRSyntaxTextArea textArea = new RSyntaxTextArea(doc);\n\t\t\ttextArea.setText(\"{\");\n\t\t\ttextArea.setCaretPosition(1);\n\t\t\tActionEvent event = new ActionEvent(textArea, ActionEvent.ACTION_PERFORMED, \"insert-break\");\n\t\t\tAssertions.assertTrue(doc.insertBreakSpecialHandling(event));\n\t\t\tAssertions.assertTrue(textArea.getText().contains(\"\\n\"));\n\n\t\t\t// Language that does not use curly braces\n\t\t\tsyntaxStyle = SyntaxConstants.SYNTAX_STYLE_XML;\n\t\t\tdoc.setSyntaxStyle(syntaxStyle);\n\t\t\tAssertions.assertFalse(doc.insertBreakSpecialHandling(event));\n\t\t});\n\n\t}";
+        if (!source.contains(original)) {
+            throw new IOException("Unexpected RSyntaxDocumentTest source; review the test isolation backport");
+        }
+        Files.writeString(test, source.replace("import java.util.ArrayList;", "import java.awt.event.ActionEvent;\nimport java.util.ArrayList;")
+                .replace("import javax.swing.event.DocumentEvent;", "import javax.swing.SwingUtilities;\nimport javax.swing.event.DocumentEvent;")
+                .replace(original, replacement));
+    }
+
     /** @return the root directory of the repository, extracted from its .zip file for the tag, or for the commit of a release which has no tag */
     private static File downloadRepository(String repo, String tag, File repoDir) throws IOException {
         File projectDir = null;
@@ -749,6 +763,7 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
                     Files.move(rtf, canonical);
                 }
                 restoreFontTestDefaults(projectDir.toPath());
+                isolateInsertBreakTest(projectDir.toPath());
             }
 
             // Some projects generate part of their sources from templates (e.g. gson's GsonBuildConfig): the

@@ -346,6 +346,9 @@ public class ByteCodeParser {
                 case IALOAD, LALOAD, FALOAD, DALOAD, AALOAD, BALOAD, CALOAD, SALOAD:
                     indexRef = stack.pop();
                     arrayRef = stack.pop();
+                    if (arrayRef.isNewArray()) {
+                        arrayRef = NewArrayMaker.make(statements, arrayRef);
+                    }
                     stack.push(new ArrayExpression(lineNumber, arrayRef, indexRef));
                     break;
                 case ISTORE, LSTORE, FSTORE, DSTORE:
@@ -896,6 +899,9 @@ public class ByteCodeParser {
                         }
                     } else {
                         expression1 = stack.pop();
+                        if (expression1.isNewArray()) {
+                            expression1 = NewArrayMaker.make(statements, expression1);
+                        }
                         expression1 = withExplicitLineNumberOnly(cfg, expression1, lineNumber);
                         if (expression1 instanceof NewExpression newExpression && expression1.getType().isInnerObjectType() && !enclosingInstances.isEmpty()) {
                             Expression outerInstance = enclosingInstances.pop();
@@ -976,7 +982,11 @@ public class ByteCodeParser {
                     stack.push(new NewArray(lineNumber, type1, stack.pop()));
                     break;
                 case ARRAYLENGTH:
-                    stack.push(new LengthExpression(lineNumber, stack.pop()));
+                    arrayRef = stack.pop();
+                    if (arrayRef.isNewArray()) {
+                        arrayRef = NewArrayMaker.make(statements, arrayRef);
+                    }
+                    stack.push(new LengthExpression(lineNumber, arrayRef));
                     break;
                 case ATHROW:
                     statements.add(new ThrowStatement(stack.pop()));

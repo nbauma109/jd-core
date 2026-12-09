@@ -18,6 +18,7 @@ import java.util.List;
 /** 'I.super.get()' calls the default method of an interface which the class implements, whether the class inherits a generic class or not. */
 public class QualifiedInterfaceSuperTest extends AbstractJdTest {
 
+    /** The source is compiled by javac and by the Eclipse compiler in turn, decompiled and compiled again: its 'run()' gives the same result */
     private void roundTrip(String name, String source, Object expected) throws Exception {
         for (boolean eclipse : new boolean[] {false, true}) {
             InMemoryClassLoader original = new InMemoryClassLoader();
@@ -29,7 +30,8 @@ public class QualifiedInterfaceSuperTest extends AbstractJdTest {
             InMemoryClassLoader rebuilt = new InMemoryClassLoader();
 
             assertTrue((eclipse ? "ecj\n" : "javac\n") + printed, CompilerUtil.compile("17", rebuilt, new InMemoryJavaSourceFileObject(name, printed)));
-            assertEquals(printed, expected, expected == null ? null : rebuilt.findClassByInternalName(name).getMethod("run").invoke(null));
+            assertEquals(printed, expected, original.findClassByInternalName(name).getMethod("run").invoke(null));
+            assertEquals(printed, expected, rebuilt.findClassByInternalName(name).getMethod("run").invoke(null));
         }
     }
 
@@ -47,14 +49,14 @@ public class QualifiedInterfaceSuperTest extends AbstractJdTest {
                     }
                     static class C extends Base<Integer, Long> implements I<String, Double, Float> {
                         String call() {
-                            return I.super.get();
+                            return "I:" + I.super.get();
                         }
                     }
                     public static Object run() {
                         return new C().call();
                     }
                 }
-                """, null);
+                """, "I:null");
     }
 
     @Test
@@ -72,20 +74,19 @@ public class QualifiedInterfaceSuperTest extends AbstractJdTest {
                         }
                     }
                     static class C extends Base<Integer, Long> implements I<String> {
-                        Integer call() {
-                            return super.get();
+                        String call() {
+                            return "Base:" + super.get();
                         }
                     }
                     public static Object run() {
                         return new C().call();
                     }
                 }
-                """, null);
+                """, "Base:null");
     }
 
     /** The interface is implemented raw: there are no type arguments to bind */
     @Test
-    @SuppressWarnings("rawtypes")
     public void testRawInterface() throws Exception {
         roundTrip("RawInterfaceSuper", """
                 public class RawInterfaceSuper {
@@ -96,15 +97,18 @@ public class QualifiedInterfaceSuperTest extends AbstractJdTest {
                     }
                     @SuppressWarnings("rawtypes")
                     static class C implements I {
-                        Object call() {
-                            return I.super.get();
+                        String call() {
+                            return "raw:" + I.super.get();
                         }
                     }
+                    public static Object run() {
+                        return new C().call();
+                    }
                 }
-                """, null);
+                """, "raw:null");
     }
 
-    /** A method of the interface which another interface of the class does not declare: the arguments are the ones of the interface which is named */
+    /** The arguments are the ones of the interface which is named, not the ones of another interface of the class */
     @Test
     public void testSeveralInterfaces() throws Exception {
         roundTrip("SeveralInterfaces", """
@@ -120,12 +124,14 @@ public class QualifiedInterfaceSuperTest extends AbstractJdTest {
                         }
                     }
                     static class C implements A<String>, B<Integer, Long> {
-                        Long call() {
-                            first();
-                            return B.super.second();
+                        String call() {
+                            return "B:" + first() + B.super.second();
                         }
                     }
+                    public static Object run() {
+                        return new C().call();
+                    }
                 }
-                """, null);
+                """, "B:nullnull");
     }
 }

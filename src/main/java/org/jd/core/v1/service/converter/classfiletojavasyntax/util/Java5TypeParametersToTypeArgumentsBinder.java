@@ -932,7 +932,8 @@ public final class Java5TypeParametersToTypeArgumentsBinder extends AbstractType
         for (ClassFileMethodInvocationExpression call : callsOnRawLocals.getOrDefault(variable, List.of())) {
             if (call.getUnboundType() instanceof GenericType returned && returned.getName().equals(typeVariable.getName())
                     && call.getType() instanceof ObjectType returnedType && returnedType.getInternalName().equals(oldTypeArgument.getInternalName())) {
-                call.setType(TYPE_OBJECT.createType(call.getType().getDimension()));
+                // 'E' is an Object, 'E[]' an array of them: the dimension is the one of the type which the method declares
+                call.setType(TYPE_OBJECT.createType(returned.getDimension()));
             }
         }
     }

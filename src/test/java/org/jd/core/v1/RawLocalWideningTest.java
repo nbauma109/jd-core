@@ -200,4 +200,22 @@ public class RawLocalWideningTest extends AbstractJdTest {
                 }
                 """, null);
     }
+
+    /** The call which returned the array which the first value was keeps its cast when the type argument widens to Object */
+    @Test
+    public void testArrayValueReadBeforeALaterValueOfAnotherType() throws Exception {
+        roundTrip("ArrayThenWiden", """
+                import java.util.ArrayList;
+                public class ArrayThenWiden {
+                    @SuppressWarnings({"rawtypes", "unchecked"})
+                    public static Object run() {
+                        ArrayList xs = new ArrayList();
+                        xs.add(new Object[] {"a"});
+                        Object[] first = (Object[]) xs.get(0);
+                        xs.add(Integer.valueOf(1));
+                        return first.length + "" + xs.size();
+                    }
+                }
+                """, "12");
+    }
 }

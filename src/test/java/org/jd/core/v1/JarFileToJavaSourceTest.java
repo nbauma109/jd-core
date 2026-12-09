@@ -554,6 +554,18 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
         return projectDir;
     }
 
+    /** @return the modules which the arguments of Maven select with '-pl' */
+    private static List<String> requestedModules(List<String> arguments) {
+        List<String> modules = new ArrayList<>();
+
+        for (int i = 0; i < arguments.size() - 1; i++) {
+            if ("-pl".equals(arguments.get(i))) {
+                modules.addAll(List.of(arguments.get(i + 1).split(",")));
+            }
+        }
+        return modules;
+    }
+
     /** @return the exit code of Maven, run in the directory with the JDK 'javaHome', or with the current one if it is null */
     private static int runMaven(File directory, Path javaHome, String phase, List<String> arguments) throws IOException, InterruptedException {
         String mvnCommand = System.getProperty("os.name").toLowerCase().contains("win") ? "mvn.cmd" : "mvn";
@@ -599,7 +611,7 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
             throw outputForwardError.get();
         }
         if (exitCode == 0) {
-            UpstreamTestReports.verifyExecutedTests(directory.toPath());
+            UpstreamTestReports.verifyExecutedTests(directory.toPath(), requestedModules(arguments));
         }
         return exitCode;
     }

@@ -610,9 +610,12 @@ public class InitInnerClassVisitor extends AbstractJavaSyntaxVisitor {
         public void visit(BodyDeclaration declaration) {
             ClassFileBodyDeclaration previous = bodyDeclaration;
             bodyDeclaration = (ClassFileBodyDeclaration)declaration;
-            safeAcceptListDeclaration(bodyDeclaration.getFieldDeclarations());
-            safeAcceptListDeclaration(bodyDeclaration.getMethodDeclarations());
-            bodyDeclaration = previous;
+            try {
+                safeAcceptListDeclaration(bodyDeclaration.getFieldDeclarations());
+                safeAcceptListDeclaration(bodyDeclaration.getMethodDeclarations());
+            } finally {
+                bodyDeclaration = previous;
+            }
         }
 
         @Override

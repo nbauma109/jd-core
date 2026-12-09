@@ -7,6 +7,7 @@ import org.junit.rules.TemporaryFolder;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 
 public class UpstreamTestReportsTest {
     @Rule
@@ -37,5 +38,39 @@ public class UpstreamTestReportsTest {
     @Test(expected = IOException.class)
     public void rejectsIgnoredFailures() throws IOException {
         UpstreamTestReports.verifyExecutedTests(report("tests='2' skipped='0' failures='1' errors='0'"));
+    }
+
+    private void report(String module, String attributes) throws IOException {
+        Path reports = Files.createDirectories(temporary.getRoot().toPath().resolve(module).resolve("target/surefire-reports"));
+        Files.writeString(reports.resolve("TEST-example.xml"), "<testsuite " + attributes + " />");
+    }
+
+    private void sources(String module, String directory) throws IOException {
+        Files.writeString(Files.createDirectories(temporary.getRoot().toPath().resolve(module).resolve(directory)).resolve("ExampleTest.java"), "class ExampleTest {}");
+    }
+
+    @Test
+    public void acceptsTestsExecutedInTheRequestedModules() throws IOException {
+        sources("library-tests", "src/test/java");
+        sources("other-tests", "test");
+        sources("library-java9", "src/main/java");
+        report("library-tests", "tests='2' skipped='0' failures='0' errors='0'");
+        report("other-tests", "tests='1' skipped='0' failures='0' errors='0'");
+        // a module without tests of its own needs no report
+        UpstreamTestReports.verifyExecutedTests(temporary.getRoot().toPath(), List.of("library-java9", "library-tests", "other-tests"));
+    }
+
+    @Test(expected = IOException.class)
+    public void testsOfADependencyDoNotStandForTheRequestedModule() throws IOException {
+        sources("library-tests", "src/test/java");
+        report("dependency", "tests='5' skipped='0' failures='0' errors='0'");
+        UpstreamTestReports.verifyExecutedTests(temporary.getRoot().toPath(), List.of("library-tests"));
+    }
+
+    @Test(expected = IOException.class)
+    public void rejectsRequestedModulesWithoutTestSources() throws IOException {
+        sources("library-java9", "src/main/java");
+        report("dependency", "tests='5' skipped='0' failures='0' errors='0'");
+        UpstreamTestReports.verifyExecutedTests(temporary.getRoot().toPath(), List.of("library-java9"));
     }
 }

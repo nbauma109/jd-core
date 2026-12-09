@@ -13,26 +13,33 @@ import org.jd.core.v1.compiler.InMemoryJavaSourceFileObject;
 import org.jd.core.v1.printer.NoLineNumberPrinter;
 import org.junit.Test;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /** A raw collection which holds values of several types: the source which is decompiled must compile, and give the same results. */
 public class RawLocalWideningTest extends AbstractJdTest {
 
-    private void roundTrip(String name, String source, String expected) throws Exception {
+    /** @return the source which is decompiled from the class of the source, compiled by javac and by the Eclipse compiler in turn; it is compiled again, and run if a result is expected */
+    private List<String> roundTrip(String name, String source, Object expected) throws Exception {
+        List<String> printedSources = new ArrayList<>();
+
         for (boolean eclipse : new boolean[] {false, true}) {
             InMemoryClassLoader original = new InMemoryClassLoader();
+            InMemoryJavaSourceFileObject file = new InMemoryJavaSourceFileObject(name, source);
 
-            if (eclipse) {
-                assertTrue(CompilerUtil.compileWithEclipse("17", original, new InMemoryJavaSourceFileObject(name, source)).isEmpty());
-            } else {
-                assertTrue(CompilerUtil.compile("17", original, new InMemoryJavaSourceFileObject(name, source)));
-            }
+            assertEquals(List.of(), eclipse ? CompilerUtil.compileWithEclipse("17", original, file) : CompilerUtil.compileWithJavac("17", original, file));
 
             String printed = decompileSuccess(original, new NoLineNumberPrinter(), name);
             InMemoryClassLoader rebuilt = new InMemoryClassLoader();
 
             assertTrue((eclipse ? "ecj\n" : "javac\n") + printed, CompilerUtil.compile("17", rebuilt, new InMemoryJavaSourceFileObject(name, printed)));
-            assertEquals(expected, rebuilt.findClassByInternalName(name).getMethod("run").invoke(null));
-            assertEquals(expected, original.findClassByInternalName(name).getMethod("run").invoke(null));
+            printedSources.add(printed);
+            if (expected != null) {
+                assertEquals(expected, rebuilt.findClassByInternalName(name).getMethod("run").invoke(null));
+                assertEquals(expected, original.findClassByInternalName(name).getMethod("run").invoke(null));
+            }
         }
+        return printedSources;
     }
 
     @Test
@@ -83,5 +90,30 @@ public class RawLocalWideningTest extends AbstractJdTest {
                     }
                 }
                 """, "ab");
+    }
+
+    /** A parameter keeps the type of the signature which it implements: it is not a local which a later value widens */
+    @Test
+    public void testParameterIsNotWidened() throws Exception {
+        for (String printed : roundTrip("ParameterBox", """
+                public class ParameterBox {
+                    static class Box<E> {
+                        <E> void accept(E value) {
+                        }
+                    }
+                    interface Task {
+                        void run(Box<String> box);
+                    }
+                    static class Impl implements Task {
+                        @Override
+                        public void run(Box<String> box) {
+                            box.accept(Integer.valueOf(1));
+                        }
+                    }
+                }
+                """, null)) {
+            assertTrue(printed, printed.contains("Box<String> box"));
+            assertFalse(printed, printed.contains("Box<Object>"));
+        }
     }
 }

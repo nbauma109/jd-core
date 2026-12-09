@@ -936,7 +936,8 @@ public final class Java5TypeParametersToTypeArgumentsBinder extends AbstractType
             Type expressionType = exp.getType();
             if (exp instanceof ClassFileLocalVariableReferenceExpression local
                     && local.getLocalVariable() instanceof ObjectLocalVariable variable
-                    && variable.wasOriginallyRaw() && expressionType instanceof ObjectType receiver
+                    // a parameter (from offset 0) has the type of the signature which it implements: no value widens it
+                    && variable.getFromOffset() > 0 && variable.wasOriginallyRaw() && expressionType instanceof ObjectType receiver
                     && receiver.getInternalName().equals(mie.getInternalTypeName())
                     && receiver.getTypeArguments() instanceof ObjectType inferred
                     && parameterTypes instanceof GenericType parameter && parameters != null

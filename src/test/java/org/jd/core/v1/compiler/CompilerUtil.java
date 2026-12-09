@@ -67,15 +67,32 @@ public class CompilerUtil {
 
         // as the Eclipse IDE does by default: without it, the values of the unused variables are computed and discarded
         options.add("-preserveAllLocals");
-        CompilationResult result = compileWithCompiler(new EclipseCompiler(), options, List.of(source), classLoader);
+        return errorsOf(compileWithCompiler(new EclipseCompiler(), options, List.of(source), classLoader), "The Eclipse compiler");
+    }
 
+    /**
+     * Compiles with javac only, without printing anything: neither the Eclipse compiler nor a retry is used
+     *
+     * @return the errors, none if the source compiles
+     */
+    public static List<String> compileWithJavac(String preferredJavaVersion, InMemoryClassLoader classLoader, InMemoryJavaSourceFileObject source)
+            throws Exception {
+        JavaCompiler javac = ToolProvider.getSystemJavaCompiler();
+
+        if (javac == null) {
+            return List.of("No javac is available");
+        }
+        return errorsOf(compileWithCompiler(javac, options(preferredJavaVersion), List.of(source), classLoader), "javac");
+    }
+
+    private static List<String> errorsOf(CompilationResult result, String compilerName) {
         if (result.compilationSuccess) {
             return List.of();
         }
         List<String> errors = result.diagnostics.getDiagnostics().stream().filter(diagnostic -> diagnostic.getKind() == Diagnostic.Kind.ERROR)
                 .map(diagnostic -> "line " + diagnostic.getLineNumber() + ": " + diagnostic.getMessage(Locale.US)).toList();
         if (errors.isEmpty()) {
-            return List.of("The Eclipse compiler reported failure without an error diagnostic");
+            return List.of(compilerName + " reported failure without an error diagnostic");
         }
         return errors;
     }

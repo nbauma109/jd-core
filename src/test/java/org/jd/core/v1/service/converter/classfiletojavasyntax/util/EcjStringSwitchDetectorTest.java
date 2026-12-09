@@ -246,6 +246,31 @@ public class EcjStringSwitchDetectorTest {
         assertNull(EcjStringSwitchDetector.detect(constants(), code.toByteArray(), switchStart, new int[] {0, "Aa".hashCode()}, new int[] {DEFAULT_CODE, switchStart + 16}));
     }
 
+    /**
+     * 'sipush 182; iload 0' before an integer switch: 182 is the opcode of 'invokevirtual', and the next two bytes (5376) are read as its
+     * index, which is the unused slot after a long in a large pool. The decompilation of the method must go on.
+     */
+    @Test
+    public void testSipushOfTheInvokevirtualOpcodeBeforeAnIntegerSwitch() {
+        ConstantPoolGen large = new ConstantPoolGen();
+
+        for (int i = large.getSize(); i < 5375; i++) {
+            large.addInteger(100000 + i);
+        }
+        assertEquals(5375, large.addLong(1L));
+        assertEquals(5377, large.getSize());
+
+        Code code = new Code().u1(Const.SIPUSH).u2(Const.INVOKEVIRTUAL).u1(Const.ILOAD).u1(0);
+        int switchStart = code.offset();
+
+        for (int i = 0; i < 16; i++) {
+            code.u1(0);
+        }
+
+        assertNull(EcjStringSwitchDetector.detect(large.getFinalConstantPool(), code.toByteArray(), switchStart,
+                new int[] {0, 1}, new int[] {DEFAULT_CODE, switchStart + 16}));
+    }
+
     @Test
     public void testOnlyTheHashCodeOfAStringIsTheKey() {
         Code code = new Code();

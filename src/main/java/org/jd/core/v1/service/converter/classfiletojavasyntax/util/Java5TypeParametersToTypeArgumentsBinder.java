@@ -115,6 +115,8 @@ public final class Java5TypeParametersToTypeArgumentsBinder extends AbstractType
     private final Map<String, TypeArgument> contextualBindings;
     private final Map<String, BaseType> contextualTypeBounds;
 
+    /** The calls whose returned type a raw receiver erased */
+    private final Set<MethodInvocationExpression> erasedReturns = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<MethodInvocationExpression> chainBoundFirst = Collections.newSetFromMap(new IdentityHashMap<>());
     private boolean parametersFirst;
     private final boolean omitNonWildcardTypeArguments;
@@ -753,16 +755,21 @@ public final class Java5TypeParametersToTypeArgumentsBinder extends AbstractType
                 || typeArgument == WildcardTypeArgument.WILDCARD_TYPE_ARGUMENT;
     }
 
-    /** @return true if the call returns a type variable (of the class or of the method) of a raw receiver: the members of a raw type are erased (JLS 4.8) */
-    private static boolean isTypeVariableOfRawReceiver(Expression receiver, Type receiverType, BaseTypeParameter classTypeParameters,
+    /**
+     * @return true if the type which the call returns is erased: the members of a raw type are (JLS 4.8), so a type variable of the class or of the
+     *         method is its bound, and a parameterized type is its raw type, whatever the arguments of the call bound the variables to
+     */
+    private boolean isReturnErasedByRawReceiver(Expression receiver, Type receiverType, BaseTypeParameter classTypeParameters,
             BaseTypeParameter methodTypeParameters, Type returnedType) {
         // (only a generic class has a raw type: a method with type variables of a class which has none is not erased)
-        if (classTypeParameters == null || !(returnedType instanceof GenericType genericType)
-                || !(receiverType instanceof ObjectType receiverObjectType) || receiverObjectType.getTypeArguments() != null
+        if (classTypeParameters == null || !(receiverType instanceof ObjectType receiverObjectType) || receiverObjectType.getTypeArguments() != null
                 || receiverObjectType.getDimension() != 0 || !isRawReceiver(receiver)) {
             return false;
         }
-        return declares(classTypeParameters, genericType.getName()) || declares(methodTypeParameters, genericType.getName());
+        if (returnedType instanceof GenericType genericType) {
+            return declares(classTypeParameters, genericType.getName()) || declares(methodTypeParameters, genericType.getName());
+        }
+        return returnedType instanceof ObjectType returnedObjectType && returnedObjectType.getTypeArguments() != null;
     }
 
     /**
@@ -789,8 +796,22 @@ public final class Java5TypeParametersToTypeArgumentsBinder extends AbstractType
     }
 
     /** @return true for the expressions whose raw type is the one the code declares (a variable, a method which returns a raw type) */
-    private static boolean isRawReceiver(Expression receiver) {
+    /** @return true if the expression is a raw instance of a generic class: what its calls return is erased, not typed by what their caller expects */
+    private boolean isRawInstanceOfGenericClass(Expression expression) {
+        if (!(expression.getType() instanceof ObjectType type) || type.getTypeArguments() != null || type.getDimension() != 0 || !isRawReceiver(expression)) {
+            return false;
+        }
+        TypeMaker.TypeTypes typeTypes = typeMaker.makeTypeTypes(type.getInternalName());
+
+        return typeTypes != null && typeTypes.getTypeParameters() != null;
+    }
+
+    private boolean isRawReceiver(Expression receiver) {
         if (receiver instanceof ClassFileMethodInvocationExpression invocation) {
+            if (erasedReturns.contains(invocation)) {
+                // (a raw receiver erased what this call returns: the type which the call is declared with has type arguments, the one it has has none)
+                return true;
+            }
             // (the receiver may not have been bound yet: its type is then the one it is declared with)
             Type declared = invocation.getUnboundType() != null ? invocation.getUnboundType() : invocation.getType();
 
@@ -1001,7 +1022,7 @@ public final class Java5TypeParametersToTypeArgumentsBinder extends AbstractType
             }
 
             if (!parametersFirst && exp instanceof ClassFileMethodInvocationExpression receiverCall && !receiverCall.isBound() && receiverCall.getTypeParameters() == null
-                    && hasOnlyKnownTypeArguments(receiverCall.getExpression().getType())) {
+                    && (hasOnlyKnownTypeArguments(receiverCall.getExpression().getType()) || isRawInstanceOfGenericClass(receiverCall.getExpression()))) {
                 // 'FOR_GENERIC_TYPE.classesOnly().collectTypes(x)': a receiver without type parameters is typed by its own receiver,
                 // not by the type its caller is expected to return
                 Type typeBeforeVisitingReceiver = this.type;
@@ -1081,10 +1102,11 @@ public final class Java5TypeParametersToTypeArgumentsBinder extends AbstractType
                     Type unboundReturnedType = mie.getType();
                     mie.setUnboundType(unboundReturnedType);
                     mie.setType(bindReturnedType(bindings, unboundReturnedType, parameterTypesBeforeBinding, parameters));
-                    if (isTypeVariableOfRawReceiver(exp, expressionType, typeParameters, methodTypeParameters, unboundReturnedType)) {
-                        // The members of a raw type are erased: this is what the type variable of its class or of the method becomes, whatever
-                        // the arguments of the call bound it to
-                        mie.setType(erasureOfTypeVariable(typeParameters, methodTypeParameters, (GenericType) unboundReturnedType));
+                    if (isReturnErasedByRawReceiver(exp, expressionType, typeParameters, methodTypeParameters, unboundReturnedType)) {
+                        erasedReturns.add(mie);
+                        mie.setType(unboundReturnedType instanceof GenericType typeVariable
+                                ? erasureOfTypeVariable(typeParameters, methodTypeParameters, typeVariable)
+                                : ((ObjectType) unboundReturnedType).createType((BaseTypeArgument) null));
                     }
                     mie.setTypeBounds(typeBounds);
                     mie.setTypeBindings(bindings);

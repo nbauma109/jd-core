@@ -268,4 +268,28 @@ public class RawLocalTest extends AbstractJdTest {
                 }
                 """, "b3");
     }
+
+    /** The members of a raw type are erased: a method which returns 'List<E>' returns a raw list, whose elements are Objects */
+    @Test
+    public void testParameterizedReturnOfARawLocal() throws Exception {
+        roundTrip("ParameterizedReturnRaw", """
+                import java.util.ArrayList;
+                import java.util.List;
+                public class ParameterizedReturnRaw {
+                    static class Box<E> {
+                        List<E> one(E value) {
+                            List<E> list = new ArrayList<>();
+                            list.add(value);
+                            return list;
+                        }
+                    }
+                    @SuppressWarnings({"rawtypes", "unchecked"})
+                    public static Object run() {
+                        Box b = new Box();
+                        String first = (String) b.one("a").get(0);
+                        return first + b.one("b").size();
+                    }
+                }
+                """, "a1");
+    }
 }

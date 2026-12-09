@@ -292,4 +292,52 @@ public class RawLocalTest extends AbstractJdTest {
                 }
                 """, "a1");
     }
+
+    /** The type variable which an inherited method returns is the one of the class which declares it, whatever the name of the variable of the class of the receiver */
+    @Test
+    public void testInheritedTypeVariableWithTheNameOfAnother() throws Exception {
+        roundTrip("InheritedVariable", """
+                import java.io.Serializable;
+                public class InheritedVariable {
+                    static class Parent<T> {
+                        T get() {
+                            return null;
+                        }
+                    }
+                    @SuppressWarnings("rawtypes")
+                    static class Child<T extends Number> extends Parent {
+                    }
+                    @SuppressWarnings({"rawtypes", "unchecked"})
+                    public static Object run() {
+                        Child c = new Child();
+                        Serializable s = (Serializable) c.get();
+                        return String.valueOf(s);
+                    }
+                }
+                """, "null");
+    }
+
+    /** A generic method which returns a parameterized type, on a raw instance: what its caller expects does not type it */
+    @Test
+    public void testGenericMethodReceiverOfAChainOnARawLocal() throws Exception {
+        roundTrip("GenericChainRaw", """
+                import java.util.Collections;
+                import java.util.List;
+                public class GenericChainRaw {
+                    static class Box<E> {
+                        <T> List<T> one(E ignored, T value) {
+                            return Collections.singletonList(value);
+                        }
+                    }
+                    @SuppressWarnings({"rawtypes", "unchecked"})
+                    static String first() {
+                        Box b = new Box();
+                        return (String) b.one("x", "a").get(0);
+                    }
+                    public static Object run() {
+                        return first();
+                    }
+                }
+                """, "a");
+    }
 }

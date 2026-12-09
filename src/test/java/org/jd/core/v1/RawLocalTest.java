@@ -244,4 +244,28 @@ public class RawLocalTest extends AbstractJdTest {
                 }
                 """, "22");
     }
+
+    /** The members of a raw type are erased, the type variables of a generic method too: the result of a call is an Object, or the bound of the variable */
+    @Test
+    public void testGenericMethodOfARawLocal() throws Exception {
+        roundTrip("GenericMethodRaw", """
+                public class GenericMethodRaw {
+                    static class Box<E> {
+                        <T> T choose(E ignored, T value) {
+                            return value;
+                        }
+                        <N extends Number> N number(E ignored, N value) {
+                            return value;
+                        }
+                    }
+                    @SuppressWarnings({"rawtypes", "unchecked"})
+                    public static Object run() {
+                        Box b = new Box();
+                        String s = (String) b.choose("a", "b");
+                        Number n = b.number("a", Integer.valueOf(3));
+                        return s + n;
+                    }
+                }
+                """, "b3");
+    }
 }

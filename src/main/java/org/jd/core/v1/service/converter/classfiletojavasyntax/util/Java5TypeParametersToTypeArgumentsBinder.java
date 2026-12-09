@@ -753,14 +753,39 @@ public final class Java5TypeParametersToTypeArgumentsBinder extends AbstractType
                 || typeArgument == WildcardTypeArgument.WILDCARD_TYPE_ARGUMENT;
     }
 
-    private static boolean isClassTypeVariableOfRawReceiver(Expression receiver, Type receiverType, BaseTypeParameter classTypeParameters,
+    /** @return true if the call returns a type variable (of the class or of the method) of a raw receiver: the members of a raw type are erased (JLS 4.8) */
+    private static boolean isTypeVariableOfRawReceiver(Expression receiver, Type receiverType, BaseTypeParameter classTypeParameters,
             BaseTypeParameter methodTypeParameters, Type returnedType) {
+        // (only a generic class has a raw type: a method with type variables of a class which has none is not erased)
         if (classTypeParameters == null || !(returnedType instanceof GenericType genericType)
                 || !(receiverType instanceof ObjectType receiverObjectType) || receiverObjectType.getTypeArguments() != null
                 || receiverObjectType.getDimension() != 0 || !isRawReceiver(receiver)) {
             return false;
         }
-        return declares(classTypeParameters, genericType.getName()) && !declares(methodTypeParameters, genericType.getName());
+        return declares(classTypeParameters, genericType.getName()) || declares(methodTypeParameters, genericType.getName());
+    }
+
+    /**
+     * @return the erasure of the type variable: its first bound, or Object; 'E[]' is an array of them. The method declares its own variable
+     *         before the class does.
+     */
+    private static Type erasureOfTypeVariable(BaseTypeParameter classTypeParameters, BaseTypeParameter methodTypeParameters, GenericType typeVariable) {
+        TypeParameter declared = null;
+
+        for (BaseTypeParameter typeParameters : new BaseTypeParameter[] {methodTypeParameters, classTypeParameters}) {
+            if (declared == null && typeParameters != null) {
+                for (TypeParameter typeParameter : typeParameters) {
+                    if (typeParameter.getIdentifier().equals(typeVariable.getName())) {
+                        declared = typeParameter;
+                        break;
+                    }
+                }
+            }
+        }
+        if (declared instanceof TypeParameterWithTypeBounds withBounds && withBounds.getTypeBounds().getFirst() instanceof ObjectType firstBound) {
+            return firstBound.createType((BaseTypeArgument) null).createType(typeVariable.getDimension());
+        }
+        return TYPE_OBJECT.createType(typeVariable.getDimension());
     }
 
     /** @return true for the expressions whose raw type is the one the code declares (a variable, a method which returns a raw type) */
@@ -1056,10 +1081,10 @@ public final class Java5TypeParametersToTypeArgumentsBinder extends AbstractType
                     Type unboundReturnedType = mie.getType();
                     mie.setUnboundType(unboundReturnedType);
                     mie.setType(bindReturnedType(bindings, unboundReturnedType, parameterTypesBeforeBinding, parameters));
-                    if (isClassTypeVariableOfRawReceiver(exp, expressionType, typeParameters, methodTypeParameters, unboundReturnedType)) {
-                        // The members of a raw type are erased: this is what the type variable of its class becomes
-                        // 'E' is an Object and 'E[]' an array of them, whatever the arguments of the call bound the variable to
-                        mie.setType(TYPE_OBJECT.createType(unboundReturnedType.getDimension()));
+                    if (isTypeVariableOfRawReceiver(exp, expressionType, typeParameters, methodTypeParameters, unboundReturnedType)) {
+                        // The members of a raw type are erased: this is what the type variable of its class or of the method becomes, whatever
+                        // the arguments of the call bound it to
+                        mie.setType(erasureOfTypeVariable(typeParameters, methodTypeParameters, (GenericType) unboundReturnedType));
                     }
                     mie.setTypeBounds(typeBounds);
                     mie.setTypeBindings(bindings);

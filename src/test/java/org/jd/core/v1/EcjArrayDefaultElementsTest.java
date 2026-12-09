@@ -50,7 +50,7 @@ public class EcjArrayDefaultElementsTest extends AbstractJdTest {
                 double[] doubles = { 0.0, 2.5, 0.0, -0.0, 0.0 };
                 boolean[] flags = new boolean[] { true, false };
                 int[] numbers = new int[] { 14, 0 };
-                return Arrays.toString(booleans) + Arrays.toString(bytes) + Arrays.toString(shorts) + Arrays.toString(chars).replace('\\0', '0')
+                return Arrays.toString(booleans) + Arrays.toString(bytes) + Arrays.toString(shorts) + new String(chars).chars().boxed().toList()
                         + Arrays.toString(ints) + Arrays.toString(longs) + Arrays.toString(floats) + Arrays.toString(doubles)
                         + Arrays.toString(flags) + Arrays.toString(numbers);
             }

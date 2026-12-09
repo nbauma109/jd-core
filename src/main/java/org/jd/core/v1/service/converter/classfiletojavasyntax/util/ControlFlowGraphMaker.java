@@ -805,16 +805,16 @@ public class ControlFlowGraphMaker {
     }
 
     /**
-     * Cumulative JVM operand-stack slot effects at instruction boundaries. Only differences
-     * within a basic block are used. Unlike expression counts, slot effects are exact even
-     * for category-2 duplication instructions such as DUP2_X1.
-     */
-    /**
      * The pools which the instructions read, by the pool of the class: indexing a pool is costly, so it is done once for the class whose methods
      * are made (a maker is made for each method). The pools are only read.
      */
     private static final Map<ConstantPool, ConstantPoolGen> INDEXED_POOLS = Collections.synchronizedMap(new WeakHashMap<>());
 
+    /**
+     * Cumulative JVM operand-stack slot effects at instruction boundaries. Only differences
+     * within a basic block are used. Unlike expression counts, slot effects are exact even
+     * for category-2 duplication instructions such as DUP2_X1.
+     */
     private static int[] stackSlotDepths(ConstantPool constants, byte[] code) {
         ConstantPoolGen pool = INDEXED_POOLS.computeIfAbsent(constants, ConstantPoolGen::new);
         InstructionList instructions = new InstructionList(code);

@@ -915,6 +915,18 @@ public final class Java5TypeParametersToTypeArgumentsBinder extends AbstractType
     /** --- ExpressionVisitor --- */
     private Type type;
 
+    /** @return the type arguments with which the interface is implemented, or null if it is raw or not one of the interfaces */
+    private static BaseTypeArgument typeArgumentsOfTheInterface(BaseType interfaces, String internalName) {
+        if (interfaces != null) {
+            for (Type interfaceType : interfaces) {
+                if (interfaceType instanceof ObjectType objectType && objectType.getInternalName().equals(internalName)) {
+                    return objectType.getTypeArguments();
+                }
+            }
+        }
+        return null;
+    }
+
     private static boolean declaresTypeParameter(BaseTypeParameter typeParameters, String name) {
         if (typeParameters == null) {
             return false;
@@ -1013,7 +1025,11 @@ public final class Java5TypeParametersToTypeArgumentsBinder extends AbstractType
                     BaseTypeParameter methodTypeParameters = mie.getTypeParameters();
                     BaseTypeArgument typeArguments = null;
 
-                    if (exp.isSuperExpression()) {
+                    if (exp instanceof QualifiedSuperExpression qualifiedSuper) {
+                        // 'I.super.get()': the type arguments are the ones with which this class implements the interface, not the ones of its superclass
+                        typeTypes = typeMaker.makeTypeTypes(internalTypeName);
+                        typeArguments = typeTypes == null ? null : typeArgumentsOfTheInterface(typeTypes.getInterfaces(), qualifiedSuper.getType().getInternalName());
+                    } else if (exp.isSuperExpression()) {
                         typeTypes = typeMaker.makeTypeTypes(internalTypeName);
                         typeArguments = typeTypes == null || typeTypes.getSuperType() == null ? null : typeTypes.getSuperType().getTypeArguments();
                     } else if (exp.isMethodInvocationExpression()) {

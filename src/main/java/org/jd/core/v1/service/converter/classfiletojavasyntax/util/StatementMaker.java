@@ -1093,22 +1093,27 @@ public class StatementMaker {
         tryBlock.getExceptionHandlers().forEach(handler -> handlers.put(handler.getBasicBlock().getFromOffset(), handler.getInternalThrowableName()));
 
         return handlers.entrySet().stream().filter(handler -> handler.getValue() == null)
-                .anyMatch(handler -> Arrays.stream(code.getExceptionTable()).anyMatch(entry -> {
-                    // The normal exit can be the goto of a nested protected range, while the
-                    // enclosing range also covers the nested catch handlers.
-                    boolean protectedByFinally = Arrays.stream(code.getExceptionTable())
-                            .anyMatch(outer -> outer.getHandlerPC() == handler.getKey()
-                                    && outer.getStartPC() <= entry.getStartPC()
-                                    && entry.getEndPC() <= outer.getEndPC());
-                    if (!handlers.containsKey(entry.getHandlerPC()) && !protectedByFinally) {
-                        return false;
-                    }
-                    int jump = entry.getEndPC() == handler.getKey() ? handler.getKey() - 3 : entry.getEndPC();
-                    return jumpsOver(code.getCode(), jump, handler.getKey())
-                            && (handlers.containsKey(entry.getHandlerPC())
-                                    || jump + (short) ((code.getCode()[jump + 1] & 255) << 8 | code.getCode()[jump + 2] & 255)
-                                            == tryBlock.getNext().getFromOffset());
-                }));
+                .anyMatch(handler -> Arrays.stream(code.getExceptionTable()).anyMatch(entry -> exitsNormallyOverTheFinallyHandler(entry, handler.getKey(), handlers, code, tryBlock)));
+    }
+
+    /**
+     * @return true if the range of the exception table ends with the jump of the normal exit over the handler 'finally' (the cheap tests
+     *         come first: the table is scanned again only for a range whose handler is not one of the try)
+     */
+    private static boolean exitsNormallyOverTheFinallyHandler(CodeException entry, int handlerOffset, Map<Integer, String> handlers, Code code, BasicBlock tryBlock) {
+        // the 'goto' (3 bytes) ends the range which the handler follows, or follows the range
+        int jump = entry.getEndPC() == handlerOffset ? handlerOffset - 3 : entry.getEndPC();
+
+        if (!jumpsOver(code.getCode(), jump, handlerOffset)) {
+            return false;
+        }
+        if (handlers.containsKey(entry.getHandlerPC())) {
+            return true;
+        }
+        // The normal exit can be the goto of a nested protected range, while the enclosing range also covers the nested catch handlers.
+        return jump + (short) ((code.getCode()[jump + 1] & 255) << 8 | code.getCode()[jump + 2] & 255) == tryBlock.getNext().getFromOffset()
+                && Arrays.stream(code.getExceptionTable()).anyMatch(outer -> outer.getHandlerPC() == handlerOffset
+                        && outer.getStartPC() <= entry.getStartPC() && entry.getEndPC() <= outer.getEndPC());
     }
 
     private static boolean jumpsOver(byte[] code, int jump, int offset) {

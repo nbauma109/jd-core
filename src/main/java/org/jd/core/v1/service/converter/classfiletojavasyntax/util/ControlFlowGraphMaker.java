@@ -24,6 +24,7 @@ import org.jd.core.v1.util.DefaultList;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -31,6 +32,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.WeakHashMap;
 
 import static org.apache.bcel.Const.AASTORE;
 import static org.apache.bcel.Const.ALOAD;
@@ -807,8 +809,14 @@ public class ControlFlowGraphMaker {
      * within a basic block are used. Unlike expression counts, slot effects are exact even
      * for category-2 duplication instructions such as DUP2_X1.
      */
+    /**
+     * The pools which the instructions read, by the pool of the class: indexing a pool is costly, so it is done once for the class whose methods
+     * are made (a maker is made for each method). The pools are only read.
+     */
+    private static final Map<ConstantPool, ConstantPoolGen> INDEXED_POOLS = Collections.synchronizedMap(new WeakHashMap<>());
+
     private static int[] stackSlotDepths(ConstantPool constants, byte[] code) {
-        ConstantPoolGen pool = new ConstantPoolGen(constants);
+        ConstantPoolGen pool = INDEXED_POOLS.computeIfAbsent(constants, ConstantPoolGen::new);
         InstructionList instructions = new InstructionList(code);
         int[] depths = new int[code.length + 1];
         int depth = 0;

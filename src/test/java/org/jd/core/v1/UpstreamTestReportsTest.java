@@ -46,7 +46,11 @@ public class UpstreamTestReportsTest {
     }
 
     private void sources(String module, String directory) throws IOException {
-        Files.writeString(Files.createDirectories(temporary.getRoot().toPath().resolve(module).resolve(directory)).resolve("ExampleTest.java"), "class ExampleTest {}");
+        sources(module, directory, "ExampleTest.java");
+    }
+
+    private void sources(String module, String directory, String fileName) throws IOException {
+        Files.writeString(Files.createDirectories(temporary.getRoot().toPath().resolve(module).resolve(directory)).resolve(fileName), "class Example {}");
     }
 
     @Test
@@ -54,10 +58,12 @@ public class UpstreamTestReportsTest {
         sources("library-tests", "src/test/java");
         sources("other-tests", "test");
         sources("library-java9", "src/main/java");
+        // a module which only compiles an empty class, as 'log4j-core-java9' does, runs no test
+        sources("library-empty", "src/test/java", "Dummy.java");
         report("library-tests", "tests='2' skipped='0' failures='0' errors='0'");
         report("other-tests", "tests='1' skipped='0' failures='0' errors='0'");
         // a module without tests of its own needs no report
-        UpstreamTestReports.verifyExecutedTests(temporary.getRoot().toPath(), List.of("library-java9", "library-tests", "other-tests"));
+        UpstreamTestReports.verifyExecutedTests(temporary.getRoot().toPath(), List.of("library-java9", "library-empty", "library-tests", "other-tests"));
     }
 
     @Test(expected = IOException.class)

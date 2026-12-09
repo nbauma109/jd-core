@@ -58,15 +58,23 @@ final class UpstreamTestReports {
         System.out.println("Verified " + total + " executed upstream tests in " + directory);
     }
 
-    /** @return true if the module has Java sources of tests: in 'src/test', or in a directory 'test' of the module */
+    /**
+     * @return true if the module has test classes, which Surefire runs by default: 'Test*.java', '*Test.java', '*Tests.java' and '*TestCase.java',
+     *         in 'src/test' or in a directory 'test' of the module (a module which only compiles an empty class does not run tests)
+     */
     private static boolean hasTestSources(Path module) throws IOException {
         if (!Files.isDirectory(module)) {
             return false;
         }
         try (Stream<Path> paths = Files.walk(module)) {
-            return paths.filter(path -> path.getFileName().toString().endsWith(".java")).map(module::relativize)
+            return paths.filter(path -> isTestClassName(path.getFileName().toString())).map(module::relativize)
                     .anyMatch(path -> path.startsWith("test") || path.startsWith(Path.of("src", "test")));
         }
+    }
+
+    private static boolean isTestClassName(String fileName) {
+        return fileName.endsWith(".java") && (fileName.startsWith("Test") || fileName.endsWith("Test.java")
+                || fileName.endsWith("Tests.java") || fileName.endsWith("TestCase.java"));
     }
 
     /** @return the tests which the reports below the directory count as executed; a failure or an error in any of them is fatal */

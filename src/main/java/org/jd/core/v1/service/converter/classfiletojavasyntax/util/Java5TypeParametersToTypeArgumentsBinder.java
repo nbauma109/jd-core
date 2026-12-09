@@ -82,6 +82,7 @@ import org.jd.core.v1.service.converter.classfiletojavasyntax.visitor.SearchInTy
 import org.jd.core.v1.service.converter.classfiletojavasyntax.visitor.TypeArgumentToTypeVisitor;
 import org.jd.core.v1.util.StringConstants;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -114,6 +115,8 @@ public final class Java5TypeParametersToTypeArgumentsBinder extends AbstractType
     private final Map<String, TypeArgument> contextualBindings;
     private final Map<String, BaseType> contextualTypeBounds;
 
+    /** The calls which are bound on a local which was raw: if it widens later, what they return is no more the type argument it had */
+    private final Map<ObjectLocalVariable, List<ClassFileMethodInvocationExpression>> callsOnRawLocals = new IdentityHashMap<>();
     private final Set<MethodInvocationExpression> chainBoundFirst = Collections.newSetFromMap(new IdentityHashMap<>());
     private boolean parametersFirst;
     private final boolean omitNonWildcardTypeArguments;
@@ -912,6 +915,16 @@ public final class Java5TypeParametersToTypeArgumentsBinder extends AbstractType
     /** --- ExpressionVisitor --- */
     private Type type;
 
+    /** The calls which returned the type variable of the class as the old type argument return an Object now: a cast of them is needed */
+    private void retypeCallsBoundBeforeWidening(ObjectLocalVariable variable, GenericType typeVariable, ObjectType oldTypeArgument) {
+        for (ClassFileMethodInvocationExpression call : callsOnRawLocals.getOrDefault(variable, List.of())) {
+            if (call.getUnboundType() instanceof GenericType returned && returned.getName().equals(typeVariable.getName())
+                    && call.getType() instanceof ObjectType returnedType && returnedType.getInternalName().equals(oldTypeArgument.getInternalName())) {
+                call.setType(TYPE_OBJECT.createType(call.getType().getDimension()));
+            }
+        }
+    }
+
     @Override
     public void visit(MethodInvocationExpression expression) {
         ClassFileMethodInvocationExpression mie = (ClassFileMethodInvocationExpression)expression;
@@ -936,6 +949,7 @@ public final class Java5TypeParametersToTypeArgumentsBinder extends AbstractType
                     // A raw local can receive heterogeneous values; do not lock its type to the first argument.
                     expressionType = receiver.createType(TYPE_OBJECT);
                     variable.setType(contextualTypeBounds, expressionType);
+                    retypeCallsBoundBeforeWidening(variable, parameter, inferred);
                 }
             }
 
@@ -1097,6 +1111,9 @@ public final class Java5TypeParametersToTypeArgumentsBinder extends AbstractType
             }
 
             mie.setBound(true);
+            if (exp instanceof ClassFileLocalVariableReferenceExpression local && local.getLocalVariable() instanceof ObjectLocalVariable variable && variable.wasOriginallyRaw()) {
+                callsOnRawLocals.computeIfAbsent(variable, key -> new ArrayList<>()).add(mie);
+            }
         }
     }
 

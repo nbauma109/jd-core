@@ -31,6 +31,8 @@ public class EcjStringSwitchDetectorTest {
     private final int aString = pool.addString("Aa");
     private final int anotherString = pool.addString("BB");
     private final int aClass = pool.addClass("java/lang/String");
+    /** The second slot which a long takes in the constant pool is unused: there is no constant at its index */
+    private final int unusedSlot = pool.addLong(1L) + 1;
 
     /** A tiny assembler: the offset of the instructions is the one of the code of a method. */
     private static final class Code {
@@ -225,12 +227,23 @@ public class EcjStringSwitchDetectorTest {
 
     @Test
     public void testOperandBytesBeforeIntegerSwitchAreNotAMethodReference() {
-        for (int index : new int[] {0, 7214, aString, aClass}) {
+        for (int index : new int[] {0, 7214, aString, aClass, unusedSlot}) {
             Code code = new Code();
             int switchStart = prelude(code, 1, index);
             assertNull(EcjStringSwitchDetector.detect(constants(), code.toByteArray(), switchStart,
                     new int[] {0, 1}, new int[] {DEFAULT_CODE, switchStart + 16}));
         }
+    }
+
+    @Test
+    public void testTheUnusedSlotOfALongIsNotAString() {
+        Code code = new Code();
+        int switchStart = prelude(code, 1, hashCodeMethod);
+
+        compare(code, 1, unusedSlot, false, equalsMethod, FIRST_CODE);
+        code.jump(Const.GOTO, DEFAULT_CODE);
+
+        assertNull(EcjStringSwitchDetector.detect(constants(), code.toByteArray(), switchStart, new int[] {0, "Aa".hashCode()}, new int[] {DEFAULT_CODE, switchStart + 16}));
     }
 
     @Test

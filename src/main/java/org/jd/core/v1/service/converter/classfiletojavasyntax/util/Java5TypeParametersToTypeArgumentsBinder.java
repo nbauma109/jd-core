@@ -915,6 +915,18 @@ public final class Java5TypeParametersToTypeArgumentsBinder extends AbstractType
     /** --- ExpressionVisitor --- */
     private Type type;
 
+    private static boolean declaresTypeParameter(BaseTypeParameter typeParameters, String name) {
+        if (typeParameters == null) {
+            return false;
+        }
+        for (TypeParameter typeParameter : typeParameters) {
+            if (typeParameter.getIdentifier().equals(name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** The calls which returned the type variable of the class as the old type argument return an Object now: a cast of them is needed */
     private void retypeCallsBoundBeforeWidening(ObjectLocalVariable variable, GenericType typeVariable, ObjectType oldTypeArgument) {
         for (ClassFileMethodInvocationExpression call : callsOnRawLocals.getOrDefault(variable, List.of())) {
@@ -946,6 +958,8 @@ public final class Java5TypeParametersToTypeArgumentsBinder extends AbstractType
                 TypeMaker.TypeTypes ownerTypes = typeMaker.makeTypeTypes(receiver.getInternalName());
                 if (ownerTypes != null && ownerTypes.getTypeParameters() != null && !ownerTypes.getTypeParameters().isList()
                         && ownerTypes.getTypeParameters().getFirst().getIdentifier().equals(parameter.getName())
+                        // 'E' is the type variable of the method, not the one of the class, if the method declares it too
+                        && !declaresTypeParameter(mie.getTypeParameters(), parameter.getName())
                         && !(ownerTypes.getTypeParameters().getFirst() instanceof TypeParameterWithTypeBounds)) {
                     // A raw local can receive heterogeneous values; do not lock its type to the first argument.
                     expressionType = receiver.createType(TYPE_OBJECT);

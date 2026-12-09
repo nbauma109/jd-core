@@ -116,4 +116,35 @@ public class RawLocalWideningTest extends AbstractJdTest {
             assertFalse(printed, printed.contains("Box<Object>"));
         }
     }
+
+    /** A local whose type the class file declares is not widened, and a type variable of the method is not the one of the class which has the same name */
+    @Test
+    public void testTypeVariableOfTheMethodDoesNotWiden() throws Exception {
+        for (String printed : roundTrip("MethodVariable", """
+                public class MethodVariable {
+                    static class Box<E> {
+                        E last;
+                        void put(E value) {
+                            last = value;
+                        }
+                        <E> void other(E value) {
+                        }
+                    }
+                    static void use(Box<String> box) {
+                    }
+                    @SuppressWarnings({"rawtypes", "unchecked"})
+                    public static Object run() {
+                        Box raw = new Box();
+                        raw.put("a");
+                        raw.other(Integer.valueOf(1));
+                        Box<String> declared = new Box<>();
+                        declared.other(Integer.valueOf(1));
+                        use(declared);
+                        return raw.last;
+                    }
+                }
+                """, null)) {
+            assertFalse(printed, printed.contains("Box<Object>"));
+        }
+    }
 }

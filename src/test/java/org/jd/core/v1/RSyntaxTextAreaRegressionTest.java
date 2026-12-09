@@ -43,7 +43,8 @@ public class RSyntaxTextAreaRegressionTest {
     @Test
     public void testRawCollectionWithHeterogeneousValues() throws Exception {
         String source = decompile("rtextarea/SearchEngine");
-        assertTrue(source.contains("ArrayList<Object> matches"));
+        // the class file declares no type arguments for it: the type of its first value is not its type argument
+        assertTrue(source.contains("ArrayList matches = new ArrayList()"));
         assertFalse(source.contains("ArrayList<Point> matches"));
     }
 

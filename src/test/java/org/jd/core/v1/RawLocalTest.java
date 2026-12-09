@@ -16,8 +16,11 @@ import org.junit.Test;
 import java.util.ArrayList;
 import java.util.List;
 
-/** A raw collection which holds values of several types: the source which is decompiled must compile, and give the same results. */
-public class RawLocalWideningTest extends AbstractJdTest {
+/**
+ * A local which the class file does not declare with type arguments stays raw: the arguments of its calls are not its type arguments (a later value of
+ * another type would contradict them). The source which is decompiled must compile, and give the same results.
+ */
+public class RawLocalTest extends AbstractJdTest {
 
     /** @return the source which is decompiled from the class of the source, compiled by javac and by the Eclipse compiler in turn; it is compiled again, and run if a result is expected */
     private List<String> roundTrip(String name, String source, Object expected) throws Exception {
@@ -44,20 +47,19 @@ public class RawLocalWideningTest extends AbstractJdTest {
 
     @Test
     @SuppressWarnings({"rawtypes", "unchecked"})
-    public void testValueReadBeforeALaterValueOfAnotherType() throws Exception {
-        roundTrip("ReadThenWiden", """
+    public void testValueReadFromARawLocal() throws Exception {
+        roundTrip("ReadRaw", """
                 import java.util.ArrayList;
-                public class ReadThenWiden {
+                public class ReadRaw {
                     public static Object run() {
                         ArrayList xs = new ArrayList();
                         xs.add("a");
                         int before = xs.size();
                         String s = (String) xs.get(0);
-                        xs.add(Integer.valueOf(1));
                         return s + before + xs.size();
                     }
                 }
-                """, "a12");
+                """, "a11");
     }
 
     @Test
@@ -93,7 +95,7 @@ public class RawLocalWideningTest extends AbstractJdTest {
                 """, "ab");
     }
 
-    /** A parameter keeps the type of the signature which it implements: it is not a local which a later value widens */
+    /** A parameter keeps the type of the signature which it implements */
     @Test
     public void testParameterIsNotWidened() throws Exception {
         for (String printed : roundTrip("ParameterBox", """
@@ -149,7 +151,7 @@ public class RawLocalWideningTest extends AbstractJdTest {
         }
     }
 
-    /** The cases where the type argument is not widened: the call must be the one of a method with one parameter which is the type variable of the class, and a value which is not null */
+    /** Calls whose arguments are not of the type variable, or are null, or have two parameters */
     @Test
     public void testCallsWhichDoNotWiden() throws Exception {
         roundTrip("NoWidening", """
@@ -171,7 +173,7 @@ public class RawLocalWideningTest extends AbstractJdTest {
                 """, "false3");
     }
 
-    /** A type variable which has a bound cannot be Object: it is not widened; a method whose own type variable has another name is not the class */
+    /** A raw local whose class has a bounded type variable, or a method with a type variable of its own */
     @Test
     public void testBoundedAndUnrelatedTypeVariables() throws Exception {
         roundTrip("BoundedVariable", """
@@ -201,21 +203,45 @@ public class RawLocalWideningTest extends AbstractJdTest {
                 """, null);
     }
 
-    /** The call which returned the array which the first value was keeps its cast when the type argument widens to Object */
+    /** The call which returns an array which the first value was keeps its cast: the result of a raw receiver is an Object */
     @Test
-    public void testArrayValueReadBeforeALaterValueOfAnotherType() throws Exception {
-        roundTrip("ArrayThenWiden", """
+    public void testArrayValueReadFromARawLocal() throws Exception {
+        roundTrip("ArrayRaw", """
                 import java.util.ArrayList;
-                public class ArrayThenWiden {
+                public class ArrayRaw {
                     @SuppressWarnings({"rawtypes", "unchecked"})
                     public static Object run() {
                         ArrayList xs = new ArrayList();
                         xs.add(new Object[] {"a"});
                         Object[] first = (Object[]) xs.get(0);
-                        xs.add(Integer.valueOf(1));
                         return first.length + "" + xs.size();
                     }
                 }
-                """, "12");
+                """, "11");
+    }
+
+    /** A field of the type variable's class which a raw local reads: no type argument was given to the local, so there is nothing to keep consistent when another value arrives */
+    @Test
+    public void testFieldReadFromARawLocalBeforeAValueOfAnotherType() throws Exception {
+        roundTrip("FieldRaw", """
+                import java.util.ArrayList;
+                import java.util.List;
+                public class FieldRaw {
+                    static class Box<E> {
+                        List<E> values = new ArrayList<>();
+                        void put(E value) {
+                            values.add(value);
+                        }
+                    }
+                    @SuppressWarnings({"rawtypes", "unchecked"})
+                    public static Object run() {
+                        Box b = new Box();
+                        b.put("a");
+                        List<String> saved = b.values;
+                        b.put(Integer.valueOf(1));
+                        return saved.size() + "" + b.values.size();
+                    }
+                }
+                """, "22");
     }
 }

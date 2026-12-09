@@ -82,7 +82,6 @@ import org.jd.core.v1.service.converter.classfiletojavasyntax.visitor.SearchInTy
 import org.jd.core.v1.service.converter.classfiletojavasyntax.visitor.TypeArgumentToTypeVisitor;
 import org.jd.core.v1.util.StringConstants;
 
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -116,8 +115,6 @@ public final class Java5TypeParametersToTypeArgumentsBinder extends AbstractType
     private final Map<String, TypeArgument> contextualBindings;
     private final Map<String, BaseType> contextualTypeBounds;
 
-    /** The calls which are bound on a local which was raw: if it widens later, what they return is no more the type argument it had */
-    private final Map<ObjectLocalVariable, List<ClassFileMethodInvocationExpression>> callsOnRawLocals = new IdentityHashMap<>();
     private final Set<MethodInvocationExpression> chainBoundFirst = Collections.newSetFromMap(new IdentityHashMap<>());
     private boolean parametersFirst;
     private final boolean omitNonWildcardTypeArguments;
@@ -916,26 +913,32 @@ public final class Java5TypeParametersToTypeArgumentsBinder extends AbstractType
     /** --- ExpressionVisitor --- */
     private Type type;
 
+    /** @return true if a parameter has a type variable: its argument could give a type argument to the receiver */
+    private boolean hasTypeVariable(BaseType parameterTypes) {
+        if (parameterTypes == null) {
+            return false;
+        }
+        for (Type parameterType : parameterTypes) {
+            searchInTypeArgumentVisitor.init();
+            parameterType.accept(searchInTypeArgumentVisitor);
+            if (searchInTypeArgumentVisitor.containsGeneric()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** @return true if the expression is a local which is raw in the class file (the 'LocalVariableTypeTable' gives it no type arguments) and still is */
+    private static boolean isRawLocalWithoutTypeArguments(Expression expression) {
+        return expression instanceof ClassFileLocalVariableReferenceExpression local && local.getLocalVariable() instanceof ObjectLocalVariable variable
+                && variable.getFromOffset() > 0 && variable.wasOriginallyRaw() && variable.getType() instanceof ObjectType type && type.getTypeArguments() == null;
+    }
+
     /** @return the type arguments with which the interface is implemented, or null if it is raw: the class names the interface which 'I.super' calls */
     private static BaseTypeArgument typeArgumentsOfTheInterface(BaseType interfaces, String internalName) {
         return interfaces == null ? null : StreamSupport.stream(interfaces.spliterator(), false)
                 .filter(interfaceType -> interfaceType instanceof ObjectType objectType && objectType.getInternalName().equals(internalName))
                 .findFirst().map(interfaceType -> ((ObjectType) interfaceType).getTypeArguments()).orElse(null);
-    }
-
-    private static boolean declaresTypeParameter(BaseTypeParameter typeParameters, String name) {
-        return typeParameters != null && StreamSupport.stream(typeParameters.spliterator(), false).anyMatch(typeParameter -> typeParameter.getIdentifier().equals(name));
-    }
-
-    /** The calls which returned the type variable of the class as the old type argument return an Object now: a cast of them is needed */
-    private void retypeCallsBoundBeforeWidening(ObjectLocalVariable variable, GenericType typeVariable, ObjectType oldTypeArgument) {
-        for (ClassFileMethodInvocationExpression call : callsOnRawLocals.getOrDefault(variable, List.of())) {
-            if (call.getUnboundType() instanceof GenericType returned && returned.getName().equals(typeVariable.getName())
-                    && call.getType() instanceof ObjectType returnedType && returnedType.getInternalName().equals(oldTypeArgument.getInternalName())) {
-                // 'E' is an Object, 'E[]' an array of them: the dimension is the one of the type which the method declares
-                call.setType(TYPE_OBJECT.createType(returned.getDimension()));
-            }
-        }
     }
 
     @Override
@@ -947,28 +950,6 @@ public final class Java5TypeParametersToTypeArgumentsBinder extends AbstractType
             BaseExpression parameters = mie.getParameters();
             Expression exp = mie.getExpression();
             Type expressionType = exp.getType();
-            if (exp instanceof ClassFileLocalVariableReferenceExpression local
-                    && local.getLocalVariable() instanceof ObjectLocalVariable variable
-                    // a parameter (from offset 0) has the type of the signature which it implements: no value widens it
-                    && variable.getFromOffset() > 0 && variable.wasOriginallyRaw() && expressionType instanceof ObjectType receiver
-                    && receiver.getInternalName().equals(mie.getInternalTypeName())
-                    && receiver.getTypeArguments() instanceof ObjectType inferred
-                    && parameterTypes instanceof GenericType parameter && parameters != null
-                    && parameters.size() == 1 && !parameters.getFirst().isNullExpression() && parameters.getFirst().getType() instanceof ObjectType actual
-                    && !typeMaker.isRawTypeAssignable(inferred, actual)) {
-                TypeMaker.TypeTypes ownerTypes = typeMaker.makeTypeTypes(receiver.getInternalName());
-                if (ownerTypes != null && ownerTypes.getTypeParameters() != null && !ownerTypes.getTypeParameters().isList()
-                        && ownerTypes.getTypeParameters().getFirst().getIdentifier().equals(parameter.getName())
-                        // 'E' is the type variable of the method, not the one of the class, if the method declares it too
-                        && !declaresTypeParameter(mie.getTypeParameters(), parameter.getName())
-                        && !(ownerTypes.getTypeParameters().getFirst() instanceof TypeParameterWithTypeBounds)) {
-                    // A raw local can receive heterogeneous values; do not lock its type to the first argument.
-                    expressionType = receiver.createType(TYPE_OBJECT);
-                    variable.setType(contextualTypeBounds, expressionType);
-                    retypeCallsBoundBeforeWidening(variable, parameter, inferred);
-                }
-            }
-
             if (mie.getTypeParameters() != null && parameters != null) {
                 // 'flatMap(list.spliterator(), f)': the type of the argument tells the call's type variables
                 for (Expression parameter : parameters) {
@@ -1077,7 +1058,8 @@ public final class Java5TypeParametersToTypeArgumentsBinder extends AbstractType
                     mie.setType(bindReturnedType(bindings, unboundReturnedType, parameterTypesBeforeBinding, parameters));
                     if (isClassTypeVariableOfRawReceiver(exp, expressionType, typeParameters, methodTypeParameters, unboundReturnedType)) {
                         // The members of a raw type are erased: this is what the type variable of its class becomes
-                        mie.setType(TYPE_OBJECT.createType(mie.getType().getDimension()));
+                        // 'E' is an Object and 'E[]' an array of them, whatever the arguments of the call bound the variable to
+                        mie.setType(TYPE_OBJECT.createType(unboundReturnedType.getDimension()));
                     }
                     mie.setTypeBounds(typeBounds);
                     mie.setTypeBindings(bindings);
@@ -1126,14 +1108,16 @@ public final class Java5TypeParametersToTypeArgumentsBinder extends AbstractType
             this.type = expressionType;
 
             if (!parametersFirst) {
-                exp.accept(this);
+                // The arguments of a call do not tell the type arguments of a local which the class file does not declare: it is raw
+                // (a later value of another type would need them to change, with everything which was bound with them). What the call
+                // returns can: 'Class c = it.next()'.
+                if (!(isRawLocalWithoutTypeArguments(exp) && hasTypeVariable(mie.getUnboundParameterTypes()))) {
+                    exp.accept(this);
+                }
                 bindParameters(parameterTypes, parameters);
             }
 
             mie.setBound(true);
-            if (exp instanceof ClassFileLocalVariableReferenceExpression local && local.getLocalVariable() instanceof ObjectLocalVariable variable && variable.wasOriginallyRaw()) {
-                callsOnRawLocals.computeIfAbsent(variable, key -> new ArrayList<>()).add(mie);
-            }
         }
     }
 

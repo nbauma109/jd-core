@@ -22,6 +22,8 @@ import org.jd.core.v1.api.loader.Loader;
 import org.jd.core.v1.printer.NoLineNumberPrinter;
 import org.junit.Test;
 
+import java.util.regex.Pattern;
+
 /**
  * The elements which the Eclipse compiler leaves out of an initializer are added back from the length of the array. A class file
  * can declare any length and any index: the work which they cause is bounded, and only the stores which a compiler can write
@@ -47,7 +49,7 @@ public class OversizedArrayInitializerTest extends AbstractJdTest {
         /** the length of the array of the array, when nested */
         int outerLength = 1;
 
-        byte[] create() throws Exception {
+        byte[] create() {
             ClassGen cg = new ClassGen(NAME.replace('/', '.'), "java.lang.Object", "SparseArray.java", Const.ACC_PUBLIC | Const.ACC_SUPER, new String[0]);
             ConstantPoolGen cp = cg.getConstantPool();
             InstructionFactory factory = new InstructionFactory(cg, cp);
@@ -159,7 +161,7 @@ public class OversizedArrayInitializerTest extends AbstractJdTest {
 
             String printed = crafted.decompile(this);
 
-            assertTrue(type + ": " + printed, printed.matches(".*\\{ (0L|0\\.0F|0\\.0D?|false|0|'\\\\000'), .*, (0L|0\\.0F|0\\.0D?|false|0|'\\\\000') }.*"));
+            assertTrue(type + ": " + printed, Pattern.compile("\\{ (0L|0\\.0F|0\\.0D?|false|0|'\\\\000'), [^,]+, (0L|0\\.0F|0\\.0D?|false|0|'\\\\000') }").matcher(printed).find());
         }
     }
 
@@ -172,7 +174,7 @@ public class OversizedArrayInitializerTest extends AbstractJdTest {
         String printed = crafted.decompile(this);
 
         assertFalse(printed, printed.contains("{ 1 }"));
-        assertTrue(printed, printed.matches(".*new int\\[\\w+\\].*"));
+        assertTrue(printed, Pattern.compile("new int\\[\\w+\\]").matcher(printed).find());
     }
 
     @Test

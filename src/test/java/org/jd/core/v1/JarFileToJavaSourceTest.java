@@ -472,7 +472,7 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
         if ("scribejava".equals(repoName)) {
             replaceTestAssertion(projectDir.resolve("src/test/java/org/scribe/extractors/HeaderExtractorTest.java"),
                     "    assertEquals(expected, header);",
-                    "    assertTrue(header.startsWith(\"OAuth \"));\n    String[] expectedParameters = expected.substring(\"OAuth \".length()).split(\", \");\n    String[] actualParameters = header.substring(\"OAuth \".length()).split(\", \");\n    java.util.Arrays.sort(expectedParameters);\n    java.util.Arrays.sort(actualParameters);\n    assertArrayEquals(expectedParameters, actualParameters);");
+                    "    assertTrue(header.startsWith(\"OAuth \"));\n    String[] expectedParameters = expected.substring(\"OAuth \".length()).split(\", \", -1);\n    String[] actualParameters = header.substring(\"OAuth \".length()).split(\", \", -1);\n    java.util.Arrays.sort(expectedParameters);\n    java.util.Arrays.sort(actualParameters);\n    assertArrayEquals(expectedParameters, actualParameters);");
         } else if ("DiskLruCache".equals(repoName)) {
             replaceTestAssertion(projectDir.resolve("src/test/java/com/jakewharton/disklrucache/DiskLruCacheTest.java"),
                     "    assertThat(cache.executorService.getTaskCount()).isEqualTo(1);\n    cache.executorService.purge();",

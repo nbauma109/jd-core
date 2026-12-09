@@ -51,12 +51,13 @@ public class RawLocalWideningTest extends AbstractJdTest {
                     public static Object run() {
                         ArrayList xs = new ArrayList();
                         xs.add("a");
+                        int before = xs.size();
                         String s = (String) xs.get(0);
                         xs.add(Integer.valueOf(1));
-                        return s + xs.size();
+                        return s + before + xs.size();
                     }
                 }
-                """, "a2");
+                """, "a12");
     }
 
     @Test
@@ -146,5 +147,57 @@ public class RawLocalWideningTest extends AbstractJdTest {
                 """, null)) {
             assertFalse(printed, printed.contains("Box<Object>"));
         }
+    }
+
+    /** The cases where the type argument is not widened: the call must be the one of a method with one parameter which is the type variable of the class, and a value which is not null */
+    @Test
+    public void testCallsWhichDoNotWiden() throws Exception {
+        roundTrip("NoWidening", """
+                import java.util.ArrayList;
+                public class NoWidening {
+                    @SuppressWarnings({"rawtypes", "unchecked"})
+                    public static Object run() {
+                        ArrayList xs = new ArrayList();
+                        xs.add("a");
+                        // not the type variable: Object
+                        boolean has = xs.contains(Integer.valueOf(1));
+                        // a null value fits any type
+                        xs.add(null);
+                        // two parameters
+                        xs.add(1, "b");
+                        return has + "" + xs.size();
+                    }
+                }
+                """, "false3");
+    }
+
+    /** A type variable which has a bound cannot be Object: it is not widened; a method whose own type variable has another name is not the class */
+    @Test
+    public void testBoundedAndUnrelatedTypeVariables() throws Exception {
+        roundTrip("BoundedVariable", """
+                public class BoundedVariable {
+                    static class Numbers<E extends Number> {
+                        E last;
+                        void put(E value) {
+                            last = value;
+                        }
+                    }
+                    static class Box<E> {
+                        E last;
+                        <T> void put(E value) {
+                            last = value;
+                        }
+                    }
+                    @SuppressWarnings({"rawtypes", "unchecked"})
+                    public static Object run() {
+                        Numbers numbers = new Numbers();
+                        numbers.put(Integer.valueOf(1));
+                        Box box = new Box();
+                        box.put("a");
+                        box.put(Integer.valueOf(1));
+                        return box.last;
+                    }
+                }
+                """, null);
     }
 }

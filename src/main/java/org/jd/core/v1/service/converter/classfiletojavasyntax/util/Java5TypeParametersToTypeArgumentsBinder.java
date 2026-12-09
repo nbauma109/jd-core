@@ -91,6 +91,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.StreamSupport;
 
 import static org.apache.bcel.Const.ACC_STATIC;
 import static org.jd.core.v1.model.javasyntax.type.ObjectType.TYPE_OBJECT;
@@ -915,28 +916,15 @@ public final class Java5TypeParametersToTypeArgumentsBinder extends AbstractType
     /** --- ExpressionVisitor --- */
     private Type type;
 
-    /** @return the type arguments with which the interface is implemented, or null if it is raw or not one of the interfaces */
+    /** @return the type arguments with which the interface is implemented, or null if it is raw: the class names the interface which 'I.super' calls */
     private static BaseTypeArgument typeArgumentsOfTheInterface(BaseType interfaces, String internalName) {
-        if (interfaces != null) {
-            for (Type interfaceType : interfaces) {
-                if (interfaceType instanceof ObjectType objectType && objectType.getInternalName().equals(internalName)) {
-                    return objectType.getTypeArguments();
-                }
-            }
-        }
-        return null;
+        return interfaces == null ? null : StreamSupport.stream(interfaces.spliterator(), false)
+                .filter(interfaceType -> interfaceType instanceof ObjectType objectType && objectType.getInternalName().equals(internalName))
+                .findFirst().map(interfaceType -> ((ObjectType) interfaceType).getTypeArguments()).orElse(null);
     }
 
     private static boolean declaresTypeParameter(BaseTypeParameter typeParameters, String name) {
-        if (typeParameters == null) {
-            return false;
-        }
-        for (TypeParameter typeParameter : typeParameters) {
-            if (typeParameter.getIdentifier().equals(name)) {
-                return true;
-            }
-        }
-        return false;
+        return typeParameters != null && StreamSupport.stream(typeParameters.spliterator(), false).anyMatch(typeParameter -> typeParameter.getIdentifier().equals(name));
     }
 
     /** The calls which returned the type variable of the class as the old type argument return an Object now: a cast of them is needed */

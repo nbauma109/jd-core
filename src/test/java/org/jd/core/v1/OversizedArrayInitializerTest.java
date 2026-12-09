@@ -1,0 +1,86 @@
+/*
+ * Copyright (c) 2026 Nicolas Baumann (@nbauma109), with Claude Sonnet 5.5.
+ * This project is distributed under the GPLv3 license.
+ * This is a copyleft license that gives the user the right to use,
+ * copy and modify the code freely for non-commercial purposes.
+ */
+
+package org.jd.core.v1;
+
+import org.apache.bcel.Const;
+import org.apache.bcel.generic.ArrayType;
+import org.apache.bcel.generic.ClassGen;
+import org.apache.bcel.generic.ConstantPoolGen;
+import org.apache.bcel.generic.InstructionConst;
+import org.apache.bcel.generic.InstructionFactory;
+import org.apache.bcel.generic.InstructionList;
+import org.apache.bcel.generic.MethodGen;
+import org.apache.bcel.generic.PUSH;
+import org.apache.bcel.generic.Type;
+import org.jd.core.v1.api.loader.Loader;
+import org.jd.core.v1.printer.NoLineNumberPrinter;
+import org.junit.Test;
+
+/**
+ * The elements which the Eclipse compiler leaves out of an initializer are added back from the length of the array. A class file
+ * can declare any length: the work which the length causes is bounded.
+ */
+public class OversizedArrayInitializerTest extends AbstractJdTest {
+
+    private static final String NAME = "jd/core/test/SparseArray";
+
+    /** class SparseArray { static int[] create() { int[] a = new int[length]; a[0] = 1; return a; } } with the array duplicated, as for an initializer */
+    private static byte[] createClass(int length) throws Exception {
+        ClassGen cg = new ClassGen(NAME.replace('/', '.'), "java.lang.Object", "SparseArray.java", Const.ACC_PUBLIC | Const.ACC_SUPER, new String[0]);
+        ConstantPoolGen cp = cg.getConstantPool();
+        InstructionList il = new InstructionList();
+
+        il.append(new PUSH(cp, length));
+        il.append(new InstructionFactory(cg, cp).createNewArray(Type.INT, (short)1));
+        il.append(InstructionConst.DUP);
+        il.append(new PUSH(cp, 0));
+        il.append(new PUSH(cp, 1));
+        il.append(InstructionConst.IASTORE);
+        il.append(InstructionConst.ARETURN);
+
+        MethodGen method = new MethodGen(Const.ACC_PUBLIC | Const.ACC_STATIC, new ArrayType(Type.INT, 1), Type.NO_ARGS, new String[0], "create", NAME.replace('/', '.'), il, cp);
+
+        method.setMaxStack();
+        method.setMaxLocals();
+        cg.addMethod(method.getMethod());
+
+        return cg.getJavaClass().getBytes();
+    }
+
+    private String decompile(int length) throws Exception {
+        byte[] bytes = createClass(length);
+        Loader loader = new Loader() {
+            @Override
+            public boolean canLoad(String internalName) {
+                return NAME.equals(internalName);
+            }
+
+            @Override
+            public byte[] load(String internalName) {
+                return bytes;
+            }
+        };
+
+        return decompile(loader, new NoLineNumberPrinter(), NAME);
+    }
+
+    @Test
+    public void testSmallArrayIsAnInitializer() throws Exception {
+        String printed = decompile(3).replaceAll("\\s+", " ");
+
+        assertTrue(printed, printed.contains("{ 1, 0, 0 }"));
+    }
+
+    @Test
+    public void testHugeArrayIsNotExpanded() throws Exception {
+        String printed = decompile(100_000_000);
+
+        assertTrue(printed, printed.length() < 2000);
+        assertFalse(printed, printed.contains("{ 1, 0, 0"));
+    }
+}

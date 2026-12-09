@@ -33,10 +33,17 @@ public final class NewArrayMaker {
     private NewArrayMaker() {
     }
 
+    /**
+     * The code of a method is at most 65535 bytes long (JVMS 4.7.3) and its stores are all there is to read, so the elements of an
+     * initializer which has more are the ones which a compiler leaves out: an array which is longer is not expanded, its stores
+     * stay statements, instead of being filled with as many default values as a crafted class file declares.
+     */
+    private static final int MAX_INITIALIZER_LENGTH = 0xFFFF;
+
     private static final ArrayVariableInitializer EMPTY_ARRAY = new ArrayVariableInitializer(PrimitiveType.TYPE_VOID);
 
     public static Expression make(Statements statements, Expression newArray) {
-        if (! statements.isEmpty()) {
+        if (! statements.isEmpty() && getLength(newArray) <= MAX_INITIALIZER_LENGTH) {
             Expression ae = statements.getLast().getExpression().getLeftExpression();
 
             if (ae.getExpression() == newArray && ae.getIndex().isIntegerConstantExpression()) {

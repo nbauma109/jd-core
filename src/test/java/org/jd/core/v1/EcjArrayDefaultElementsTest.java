@@ -67,7 +67,8 @@ public class EcjArrayDefaultElementsTest extends AbstractJdTest {
 
             static String consumers() {
                 field = new int[] { 0, 4, 0 };
-                return length(new int[] { 1, 0, 0 }) + new int[] { 1, 0 }.length + new int[] { 1, 0 }[1] + new int[] { 0, 7, 0 }[1]
+                return length(new int[] { 1, 0, 0 }) + new int[] { 1, 0 }.length + new int[] { 1, 0 }[1] + new int[] { 0, 7, 0 }[1] + (new int[] { 0, 5, 0 }[1] += 2)
+                + new int[] { 0, 6, 0 }[1]++
                 + Arrays.toString(new int[] { 3, 0 }.clone()) + Arrays.toString(returned()) + Arrays.toString(field) + Arrays.toString(CONSTANTS)
                         + Arrays.toString(new ArrayGaps().names) + String.format("%s %s %s", "q", null, null);
             }

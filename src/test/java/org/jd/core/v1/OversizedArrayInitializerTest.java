@@ -36,6 +36,11 @@ public class OversizedArrayInitializerTest extends AbstractJdTest {
 
     /** @param nested the array is the single element of an array of arrays */
     private static byte[] createClass(int length, boolean variableLength, boolean nested) throws Exception {
+        return createClass(length, variableLength, nested, 0);
+    }
+
+    /** @param storeIndex the index of the element which is stored */
+    private static byte[] createClass(int length, boolean variableLength, boolean nested, int storeIndex) throws Exception {
         ClassGen cg = new ClassGen(NAME.replace('/', '.'), "java.lang.Object", "SparseArray.java", Const.ACC_PUBLIC | Const.ACC_SUPER, new String[0]);
         ConstantPoolGen cp = cg.getConstantPool();
         InstructionList il = new InstructionList();
@@ -54,7 +59,7 @@ public class OversizedArrayInitializerTest extends AbstractJdTest {
         }
         il.append(factory.createNewArray(Type.INT, (short)1));
         il.append(InstructionConst.DUP);
-        il.append(new PUSH(cp, 0));
+        il.append(new PUSH(cp, storeIndex));
         il.append(new PUSH(cp, 1));
         il.append(InstructionConst.IASTORE);
         if (nested) {
@@ -119,6 +124,28 @@ public class OversizedArrayInitializerTest extends AbstractJdTest {
         String printed = decompile(createClass(3, false, true)).replaceAll("\\s+", " ");
 
         assertTrue(printed, printed.contains("{ 1, 0, 0 }"));
+    }
+
+    @Test
+    public void testNegativeIndexIsNotExpanded() throws Exception {
+        String printed = decompile(createClass(1, false, false, -Integer.MAX_VALUE));
+
+        assertTrue(printed, printed.length() < 2000);
+    }
+
+    @Test
+    public void testIndexBeyondTheLengthIsNotExpanded() throws Exception {
+        String printed = decompile(createClass(3, false, false, 5)).replaceAll("\\s+", " ");
+
+        assertTrue(printed, printed.length() < 2000);
+        assertFalse(printed, printed.contains("{ 1,"));
+    }
+
+    @Test
+    public void testLastIndexIsAnInitializer() throws Exception {
+        String printed = decompile(createClass(3, false, false, 2)).replaceAll("\\s+", " ");
+
+        assertTrue(printed, printed.contains("{ 0, 0, 1 }"));
     }
 
     @Test

@@ -46,7 +46,7 @@ public final class NewArrayMaker {
         if (! statements.isEmpty() && isInitializable(newArray)) {
             Expression ae = statements.getLast().getExpression().getLeftExpression();
 
-            if (ae.getExpression() == newArray && ae.getIndex().isIntegerConstantExpression()) {
+            if (ae.getExpression() == newArray && isIndexBelow(ae, getLength(newArray))) {
                 return new NewInitializedArray(newArray.getLineNumber(), newArray.getType(), createVariableInitializer(statements.listIterator(statements.size()), newArray));
             }
         }
@@ -77,7 +77,7 @@ public final class NewArrayMaker {
                 Expression ae = boe.getLeftExpression();
 
                 if (ae.getIndex().isIntegerConstantExpression()) {
-                    if (ae.getExpression() == newArray) {
+                    if (ae.getExpression() == newArray && isIndexBelow(ae, index)) {
                         int previousIndex = ae.getIndex().getIntegerValue();
                         addDefaultValues(array, type, index - 1 - previousIndex);
                         index = previousIndex;
@@ -88,7 +88,7 @@ public final class NewArrayMaker {
                     if (ae.getExpression().isNewArray()) {
                         Expression lastE = array.getLast().getExpression();
 
-                        if (lastE.isNewArray() && ae.getExpression() == lastE && isInitializable(lastE)) {
+                        if (lastE.isNewArray() && ae.getExpression() == lastE && isInitializable(lastE) && isIndexBelow(ae, getLength(lastE))) {
                             array.removeLast();
                             li.next();
                             array.add(createVariableInitializer(li, lastE));
@@ -131,6 +131,13 @@ public final class NewArrayMaker {
     /** The length of the array of an initializer is a constant, which is not larger than what can be stored: any other array is not one, whatever it is filled with */
     private static boolean isInitializable(Expression newArray) {
         return newArray.getDimensionExpressionList().isIntegerConstantExpression() && getLength(newArray) <= MAX_INITIALIZER_LENGTH;
+    }
+
+    /** The stores are read backwards: the index of one must be a constant, which is not negative and is less than the one of the store after it (or than the length), or the padding is not the number of missing elements */
+    private static boolean isIndexBelow(Expression arrayExpression, int limit) {
+        Expression index = arrayExpression.getIndex();
+
+        return index.isIntegerConstantExpression() && index.getIntegerValue() >= 0 && index.getIntegerValue() < limit;
     }
 
     private static int getLength(Expression newArray) {

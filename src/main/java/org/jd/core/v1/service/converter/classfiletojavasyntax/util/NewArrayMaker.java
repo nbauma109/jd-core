@@ -43,7 +43,8 @@ public final class NewArrayMaker {
     private static final ArrayVariableInitializer EMPTY_ARRAY = new ArrayVariableInitializer(PrimitiveType.TYPE_VOID);
 
     public static Expression make(Statements statements, Expression newArray) {
-        if (! statements.isEmpty() && getLength(newArray) <= MAX_INITIALIZER_LENGTH) {
+        // The length of the array of an initializer is a constant: any other array is not one, whatever it is filled with
+        if (! statements.isEmpty() && newArray.getDimensionExpressionList().isIntegerConstantExpression() && getLength(newArray) <= MAX_INITIALIZER_LENGTH) {
             Expression ae = statements.getLast().getExpression().getLeftExpression();
 
             if (ae.getExpression() == newArray && ae.getIndex().isIntegerConstantExpression()) {
@@ -129,9 +130,7 @@ public final class NewArrayMaker {
     }
 
     private static int getLength(Expression newArray) {
-        BaseExpression dimensions = newArray.getDimensionExpressionList();
-
-        return dimensions.isIntegerConstantExpression() ? dimensions.getIntegerValue() : 0;
+        return newArray.getDimensionExpressionList().getIntegerValue();
     }
 
     private static void addDefaultValues(ArrayVariableInitializer array, Type arrayType, int count) {

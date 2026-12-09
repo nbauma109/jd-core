@@ -43,8 +43,7 @@ public final class NewArrayMaker {
     private static final ArrayVariableInitializer EMPTY_ARRAY = new ArrayVariableInitializer(PrimitiveType.TYPE_VOID);
 
     public static Expression make(Statements statements, Expression newArray) {
-        // The length of the array of an initializer is a constant: any other array is not one, whatever it is filled with
-        if (! statements.isEmpty() && newArray.getDimensionExpressionList().isIntegerConstantExpression() && getLength(newArray) <= MAX_INITIALIZER_LENGTH) {
+        if (! statements.isEmpty() && isInitializable(newArray)) {
             Expression ae = statements.getLast().getExpression().getLeftExpression();
 
             if (ae.getExpression() == newArray && ae.getIndex().isIntegerConstantExpression()) {
@@ -89,7 +88,7 @@ public final class NewArrayMaker {
                     if (ae.getExpression().isNewArray()) {
                         Expression lastE = array.getLast().getExpression();
 
-                        if (lastE.isNewArray() && ae.getExpression() == lastE) {
+                        if (lastE.isNewArray() && ae.getExpression() == lastE && isInitializable(lastE)) {
                             array.removeLast();
                             li.next();
                             array.add(createVariableInitializer(li, lastE));
@@ -127,6 +126,11 @@ public final class NewArrayMaker {
         Collections.reverse(array);
 
         return array;
+    }
+
+    /** The length of the array of an initializer is a constant, which is not larger than what can be stored: any other array is not one, whatever it is filled with */
+    private static boolean isInitializable(Expression newArray) {
+        return newArray.getDimensionExpressionList().isIntegerConstantExpression() && getLength(newArray) <= MAX_INITIALIZER_LENGTH;
     }
 
     private static int getLength(Expression newArray) {

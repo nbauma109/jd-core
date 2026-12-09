@@ -31,23 +31,38 @@ public class OversizedArrayInitializerTest extends AbstractJdTest {
 
     /** class SparseArray { static int[] create() { int[] a = new int[length]; a[0] = 1; return a; } } with the array duplicated, as for an initializer */
     private static byte[] createClass(int length, boolean variableLength) throws Exception {
+        return createClass(length, variableLength, false);
+    }
+
+    /** @param nested the array is the single element of an array of arrays */
+    private static byte[] createClass(int length, boolean variableLength, boolean nested) throws Exception {
         ClassGen cg = new ClassGen(NAME.replace('/', '.'), "java.lang.Object", "SparseArray.java", Const.ACC_PUBLIC | Const.ACC_SUPER, new String[0]);
         ConstantPoolGen cp = cg.getConstantPool();
         InstructionList il = new InstructionList();
+        InstructionFactory factory = new InstructionFactory(cg, cp);
 
+        if (nested) {
+            il.append(new PUSH(cp, 1));
+            il.append(factory.createNewArray(new ArrayType(Type.INT, 1), (short)1));
+            il.append(InstructionConst.DUP);
+            il.append(new PUSH(cp, 0));
+        }
         if (variableLength) {
             il.append(InstructionFactory.createLoad(Type.INT, 0));
         } else {
             il.append(new PUSH(cp, length));
         }
-        il.append(new InstructionFactory(cg, cp).createNewArray(Type.INT, (short)1));
+        il.append(factory.createNewArray(Type.INT, (short)1));
         il.append(InstructionConst.DUP);
         il.append(new PUSH(cp, 0));
         il.append(new PUSH(cp, 1));
         il.append(InstructionConst.IASTORE);
+        if (nested) {
+            il.append(InstructionConst.AASTORE);
+        }
         il.append(InstructionConst.ARETURN);
 
-        MethodGen method = new MethodGen(Const.ACC_PUBLIC | Const.ACC_STATIC, new ArrayType(Type.INT, 1), variableLength ? new Type[] { Type.INT } : Type.NO_ARGS, variableLength ? new String[] { "length" } : new String[0], "create", NAME.replace('/', '.'), il, cp);
+        MethodGen method = new MethodGen(Const.ACC_PUBLIC | Const.ACC_STATIC, new ArrayType(Type.INT, nested ? 2 : 1), variableLength ? new Type[] { Type.INT } : Type.NO_ARGS, variableLength ? new String[] { "length" } : new String[0], "create", NAME.replace('/', '.'), il, cp);
 
         method.setMaxStack();
         method.setMaxLocals();
@@ -57,7 +72,10 @@ public class OversizedArrayInitializerTest extends AbstractJdTest {
     }
 
     private String decompile(int length, boolean variableLength) throws Exception {
-        byte[] bytes = createClass(length, variableLength);
+        return decompile(createClass(length, variableLength));
+    }
+
+    private String decompile(byte[] bytes) throws Exception {
         Loader loader = new Loader() {
             @Override
             public boolean canLoad(String internalName) {
@@ -86,6 +104,21 @@ public class OversizedArrayInitializerTest extends AbstractJdTest {
 
         assertFalse(printed, printed.contains("{ 1 }"));
         assertTrue(printed, printed.matches(".*new int\\[\\w+\\].*"));
+    }
+
+    @Test
+    public void testHugeArrayInASmallOneIsNotExpanded() throws Exception {
+        String printed = decompile(createClass(100_000_000, false, true));
+
+        assertTrue(printed, printed.length() < 2000);
+        assertFalse(printed, printed.contains("{ 1, 0, 0"));
+    }
+
+    @Test
+    public void testSmallArrayInASmallOneIsAnInitializer() throws Exception {
+        String printed = decompile(createClass(3, false, true)).replaceAll("\\s+", " ");
+
+        assertTrue(printed, printed.contains("{ 1, 0, 0 }"));
     }
 
     @Test

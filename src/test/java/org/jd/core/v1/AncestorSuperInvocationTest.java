@@ -29,8 +29,7 @@ public class AncestorSuperInvocationTest extends AbstractJdTest {
 
     @Test
     public void testSuperCallWhichNamesAGenericAncestor() throws Exception {
-        InMemoryClassLoader original = new InMemoryClassLoader();
-        String source = """
+        checkSuperCallWhichNamesTheAncestor("""
                 public class AncestorSuper {
                     static class A<X, Y, Z> {
                         X get() {
@@ -49,7 +48,38 @@ public class AncestorSuperInvocationTest extends AbstractJdTest {
                         return new C().call();
                     }
                 }
-                """;
+                """);
+    }
+
+    /** The superclass extends the ancestor raw: the ancestor has no type arguments, and what it returns is erased */
+    @Test
+    @SuppressWarnings("rawtypes")
+    public void testSuperCallWhichNamesARawAncestor() throws Exception {
+        checkSuperCallWhichNamesTheAncestor("""
+                public class AncestorSuper {
+                    static class A<X, Y, Z> {
+                        X get() {
+                            return null;
+                        }
+                    }
+                    @SuppressWarnings("rawtypes")
+                    static class B<P, Q> extends A {
+                    }
+                    static class C extends B<Double, String> {
+                        String call() {
+                            Object first = super.get();
+                            return "A:" + first;
+                        }
+                    }
+                    public static Object run() {
+                        return new C().call();
+                    }
+                }
+                """);
+    }
+
+    private void checkSuperCallWhichNamesTheAncestor(String source) throws Exception {
+        InMemoryClassLoader original = new InMemoryClassLoader();
         assertEquals(List.of(), CompilerUtil.compileWithJavac("17", original, new InMemoryJavaSourceFileObject("AncestorSuper", source)));
 
         // as compiled, the call names 'B', the direct superclass: it is made to name 'A', which declares the method

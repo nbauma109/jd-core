@@ -480,6 +480,44 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
         }
     }
 
+    /**
+     * Backport of https://github.com/apache/logging-log4j2/pull/3946, which is not in the release which is tested: a rollover which the cron
+     * schedule triggers after the last message rolls an empty file, which failed 'RollingAppenderDirectCronTest' on a loaded runner, and the
+     * listener could miss the first rollover. The test is the one of the branch '2.x' of Log4j: an empty file is not counted, and the three
+     * rollovers which hold messages are still required.
+     */
+    static void backportRolloverCronTest(Path projectDir) throws IOException {
+        if (!projectDir.endsWith("log4j-core")) {
+            return;
+        }
+        Path test = projectDir.resolveSibling(
+                "log4j-core-test/src/test/java/org/apache/logging/log4j/core/appender/rolling/RollingAppenderDirectCronTest.java");
+        replaceTestAssertion(test, """
+                        int msgNumber = 1;
+                        logger.debug("This is test message number {}.", msgNumber++);
+                        assertThat(loggingPath).isNotEmptyDirectory();
+                        final RolloverDelay delay = new RolloverDelay(app.getManager());
+                """, """
+                        final RolloverDelay delay = new RolloverDelay(app.getManager());
+                        int msgNumber = 1;
+                        logger.debug("This is test message number {}.", msgNumber++);
+                        assertThat(loggingPath).isNotEmptyDirectory();
+                """);
+        replaceTestAssertion(test, """
+                                waitAtMost(2, TimeUnit.SECONDS).untilAsserted(() -> {
+                                    final List<String> lines = Files.readAllLines(path);
+                                    assertThat(lines).isNotEmpty();
+                                    assertThat(lines.get(0)).startsWith(matcher.group(1));
+                                });
+                """, """
+                                final List<String> lines = Files.readAllLines(path);
+                                if (lines.isEmpty()) {
+                                    return;
+                                }
+                                assertThat(lines.get(0)).startsWith(matcher.group(1));
+                """);
+    }
+
     private static void replaceTestAssertion(Path test, String original, String replacement) throws IOException {
         String source = Files.readString(test);
         if (!source.contains(original)) {
@@ -850,6 +888,7 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
                 Path sourceDirectory = Paths.get(projectDir.getPath(), layout.sourceDirectory());
                 prepareSourceOnlyTestFixtures(projectDir.toPath(), repoName);
                 isolateLegacyTests(projectDir.toPath(), repoName);
+                backportRolloverCronTest(projectDir.toPath());
                 deleteSourcesOfTheClassesOfTheJar(sourceDirectory, loader.getMap().keySet());
             }
 

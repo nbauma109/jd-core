@@ -340,4 +340,31 @@ public class RawLocalTest extends AbstractJdTest {
                 }
                 """, "a");
     }
+
+    /** Each call of a chain on a raw local returns an erased type: the result of the last one is an Object, whatever its caller expects */
+    @Test
+    public void testChainOfSeveralCallsOnARawLocal() throws Exception {
+        roundTrip("LongChainRaw", """
+                public class LongChainRaw {
+                    static class Box<E> {
+                        E value;
+                        Box<E> set(E x) {
+                            value = x;
+                            return this;
+                        }
+                        E get() {
+                            return value;
+                        }
+                    }
+                    @SuppressWarnings({"rawtypes", "unchecked"})
+                    static String first() {
+                        Box b = new Box();
+                        return (String) b.set("a").set("b").get();
+                    }
+                    public static Object run() {
+                        return first();
+                    }
+                }
+                """, "b");
+    }
 }

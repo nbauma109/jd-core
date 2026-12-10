@@ -775,6 +775,29 @@ public final class Java5TypeParametersToTypeArgumentsBinder extends AbstractType
         return typeMaker.makeFromSignature(descriptor.substring(descriptor.indexOf(')') + 1));
     }
 
+    /**
+     * @return true if the expression is, or will be once its calls are bound, a raw instance of a generic class: a call on a raw instance
+     *         returns an erased type, so a parameterized type which it returns is raw too ('b.set(x).set(y)' on a raw 'b')
+     */
+    private boolean willBeRawInstanceOfGenericClass(Expression expression) {
+        if (isRawInstanceOfGenericClass(expression)) {
+            return true;
+        }
+        return expression instanceof ClassFileMethodInvocationExpression call && !call.isBound()
+                && call.getType() instanceof ObjectType returned && returned.getTypeArguments() != null
+                && willBeRawInstanceOfGenericClass(call.getExpression());
+    }
+
+    /** @return the type arguments which the superclass gives to the class which an 'invokespecial' names, itself or one of its ancestors */
+    private BaseTypeArgument typeArgumentsOfTheAncestor(ObjectType superType, String ancestorInternalName) {
+        if (superType == null || superType.getInternalName().equals(ancestorInternalName)) {
+            return superType == null ? null : superType.getTypeArguments();
+        }
+        ObjectType ancestor = typeMaker.searchSuperParameterizedType(typeMaker.makeFromInternalTypeName(ancestorInternalName), superType);
+
+        return ancestor == null ? null : ancestor.getTypeArguments();
+    }
+
     /** @return true if the expression is a raw instance of a generic class: what its calls return is erased, not typed by what their caller expects */
     private boolean isRawInstanceOfGenericClass(Expression expression) {
         if (!(expression.getType() instanceof ObjectType instanceType) || instanceType.getTypeArguments() != null || instanceType.getDimension() != 0
@@ -1018,7 +1041,7 @@ public final class Java5TypeParametersToTypeArgumentsBinder extends AbstractType
             }
 
             if (!parametersFirst && exp instanceof ClassFileMethodInvocationExpression receiverCall && !receiverCall.isBound() && (receiverCall.getTypeParameters() == null && hasOnlyKnownTypeArguments(receiverCall.getExpression().getType())
-                        || isRawInstanceOfGenericClass(receiverCall.getExpression()))) {
+                        || willBeRawInstanceOfGenericClass(receiverCall.getExpression()))) {
                 // 'FOR_GENERIC_TYPE.classesOnly().collectTypes(x)': a receiver without type parameters is typed by its own receiver,
                 // not by the type its caller is expected to return
                 Type typeBeforeVisitingReceiver = this.type;
@@ -1043,7 +1066,7 @@ public final class Java5TypeParametersToTypeArgumentsBinder extends AbstractType
                         typeArguments = typeTypes == null ? null : typeArgumentsOfTheInterface(typeTypes.getInterfaces(), qualifiedSuper.getType().getInternalName());
                     } else if (exp.isSuperExpression()) {
                         typeTypes = typeMaker.makeTypeTypes(internalTypeName);
-                        typeArguments = typeTypes == null || typeTypes.getSuperType() == null ? null : typeTypes.getSuperType().getTypeArguments();
+                        typeArguments = typeTypes == null ? null : typeArgumentsOfTheAncestor(typeTypes.getSuperType(), mie.getInternalTypeName());
                     } else if (exp.isMethodInvocationExpression()) {
                         Type t = getExpressionType((ClassFileMethodInvocationExpression) exp);
                         if (t != null && t.isObjectType()) {

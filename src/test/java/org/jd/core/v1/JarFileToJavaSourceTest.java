@@ -439,20 +439,6 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
         }
     }
 
-    /** Backport the upstream test isolation fix: use the editor belonging to the document and run on the EDT. */
-    private static void isolateInsertBreakTest(Path projectDir) throws IOException {
-        Path test = projectDir.resolve("src/test/java/org/fife/ui/rsyntaxtextarea/RSyntaxDocumentTest.java");
-        String source = Files.readString(test);
-        String original = "\tvoid testInsertBreakSpecialHandling() {\n\n\t\tString syntaxStyle = SyntaxConstants.SYNTAX_STYLE_C;\n\t\tdoc = new RSyntaxDocument(syntaxStyle);\n\t\tAssertions.assertTrue(doc.insertBreakSpecialHandling(null));\n\n\t\t// Language that does not use curly braces\n\t\tsyntaxStyle = SyntaxConstants.SYNTAX_STYLE_XML;\n\t\tdoc.setSyntaxStyle(syntaxStyle);\n\t\tAssertions.assertFalse(doc.insertBreakSpecialHandling(null));\n\n\t}";
-        String replacement = "\tvoid testInsertBreakSpecialHandling() throws Exception {\n\t\tSwingUtilities.invokeAndWait(() -> {\n\n\t\t\tString syntaxStyle = SyntaxConstants.SYNTAX_STYLE_C;\n\t\t\tdoc = new RSyntaxDocument(syntaxStyle);\n\t\t\tRSyntaxTextArea textArea = new RSyntaxTextArea(doc);\n\t\t\ttextArea.setText(\"{\");\n\t\t\ttextArea.setCaretPosition(1);\n\t\t\tActionEvent event = new ActionEvent(textArea, ActionEvent.ACTION_PERFORMED, \"insert-break\");\n\t\t\tAssertions.assertTrue(doc.insertBreakSpecialHandling(event));\n\t\t\tAssertions.assertTrue(textArea.getText().contains(\"\\n\"));\n\n\t\t\t// Language that does not use curly braces\n\t\t\tsyntaxStyle = SyntaxConstants.SYNTAX_STYLE_XML;\n\t\t\tdoc.setSyntaxStyle(syntaxStyle);\n\t\t\tAssertions.assertFalse(doc.insertBreakSpecialHandling(event));\n\t\t});\n\n\t}";
-        if (!source.contains(original)) {
-            throw new IOException("Unexpected RSyntaxDocumentTest source; review the test isolation backport");
-        }
-        Files.writeString(test, source.replace("import java.util.ArrayList;", "import java.awt.event.ActionEvent;\nimport java.util.ArrayList;")
-                .replace("import javax.swing.event.DocumentEvent;", "import javax.swing.SwingUtilities;\nimport javax.swing.event.DocumentEvent;")
-                .replace(original, replacement));
-    }
-
     /** Keep the upstream network tests protocol-equivalent while removing their external service dependency. */
     private static void configureLocalWebTests(Path projectDir, String repoName, LocalWebFixture fixture) throws IOException {
         if ("commons-io".equals(repoName)) {
@@ -470,9 +456,10 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
     /** Backport deterministic assertions to the legacy upstream releases; both original tests fail on released bytecode. */
     private static void isolateLegacyTests(Path projectDir, String repoName) throws IOException {
         if ("scribejava".equals(repoName)) {
+            // The expected header lists the parameters of a HashMap in the order of an older Java: the released jar gives this one, as the same assertion shows
             replaceTestAssertion(projectDir.resolve("src/test/java/org/scribe/extractors/HeaderExtractorTest.java"),
-                    "    assertEquals(expected, header);",
-                    "    assertTrue(header.startsWith(\"OAuth \"));\n    String[] expectedParameters = expected.substring(\"OAuth \".length()).split(\", \", -1);\n    String[] actualParameters = header.substring(\"OAuth \".length()).split(\", \", -1);\n    java.util.Arrays.sort(expectedParameters);\n    java.util.Arrays.sort(actualParameters);\n    assertArrayEquals(expectedParameters, actualParameters);");
+                    "\"OAuth oauth_callback=\\\"http%3A%2F%2Fexample%2Fcallback\\\", \" + \"oauth_signature=\\\"OAuth-Signature\\\", \"",
+                    "\"OAuth oauth_signature=\\\"OAuth-Signature\\\", \" + \"oauth_callback=\\\"http%3A%2F%2Fexample%2Fcallback\\\", \"");
         } else if ("DiskLruCache".equals(repoName)) {
             replaceTestAssertion(projectDir.resolve("src/test/java/com/jakewharton/disklrucache/DiskLruCacheTest.java"),
                     "    assertThat(cache.executorService.getTaskCount()).isEqualTo(1);\n    cache.executorService.purge();",
@@ -867,7 +854,6 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
                     Files.move(rtf, canonical);
                 }
                 restoreFontTestDefaults(projectDir.toPath());
-                isolateInsertBreakTest(projectDir.toPath());
             }
 
             // Some projects generate part of their sources from templates (e.g. gson's GsonBuildConfig): the

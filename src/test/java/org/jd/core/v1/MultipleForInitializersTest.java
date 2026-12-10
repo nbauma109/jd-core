@@ -25,6 +25,18 @@ public class MultipleForInitializersTest {
                         return sum;
                     } catch (RuntimeException e) { throw new IllegalStateException(e); }
                 }
+                public static int compound(int limit) {
+                    int sum = 0;
+                    int i;
+                    for (i = 0, i += 2; i < limit; i++) sum += i;
+                    return sum;
+                }
+                public static int repeated(int limit) {
+                    int sum = 0;
+                    int i;
+                    for (i = 0, i = 2; i < limit; i++) sum += i;
+                    return sum;
+                }
                 public static int mixed(int limit) {
                     int i, sum = 0;
                     for (i = 0, sum += 2; i < limit; i++) sum += i;
@@ -50,6 +62,9 @@ public class MultipleForInitializersTest {
             }
         }
         for (int limit : new int[] {0, 1, 5}) {
+            for (String method : new String[] {"compound", "repeated"}) {
+                assertEquals(before.getMethod(method, int.class).invoke(null, limit), after.getMethod(method, int.class).invoke(null, limit));
+            }
             assertEquals(before.getMethod("mixed", int.class).invoke(null, limit), after.getMethod("mixed", int.class).invoke(null, limit));
         }
     }

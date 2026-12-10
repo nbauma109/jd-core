@@ -783,9 +783,23 @@ public final class Java5TypeParametersToTypeArgumentsBinder extends AbstractType
         if (isRawInstanceOfGenericClass(expression)) {
             return true;
         }
-        return expression instanceof ClassFileMethodInvocationExpression call && !call.isBound()
-                && call.getType() instanceof ObjectType returned && returned.getTypeArguments() != null
-                && willBeRawInstanceOfGenericClass(call.getExpression());
+        return isCallChainOnRawInstance(expression);
+    }
+
+    /** @return true if the expression is a call which is not bound yet, of a chain which starts at a raw instance and returns parameterized types */
+    private boolean isCallChainOnRawInstance(Expression expression) {
+        if (!(expression instanceof ClassFileMethodInvocationExpression call) || call.isBound()
+                || !(call.getType() instanceof ObjectType returned) || returned.getTypeArguments() == null) {
+            return false;
+        }
+        Expression receiver = call.getExpression();
+
+        // a parameter does not start a chain: the one of a lambda has the erased type of its synthetic method, but it is not raw
+        return isRawInstanceOfGenericClass(receiver) && !isParameter(receiver) || isCallChainOnRawInstance(receiver);
+    }
+
+    private static boolean isParameter(Expression expression) {
+        return expression instanceof ClassFileLocalVariableReferenceExpression local && local.getLocalVariable().getFromOffset() == 0;
     }
 
     /** @return the type arguments which the superclass gives to the class which an 'invokespecial' names, itself or one of its ancestors */

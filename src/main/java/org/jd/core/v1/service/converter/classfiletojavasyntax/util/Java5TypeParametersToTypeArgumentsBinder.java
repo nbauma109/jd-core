@@ -775,17 +775,18 @@ public final class Java5TypeParametersToTypeArgumentsBinder extends AbstractType
         return typeMaker.makeFromSignature(descriptor.substring(descriptor.indexOf(')') + 1));
     }
 
-    /** @return true for the expressions whose raw type is the one the code declares (a variable, a method which returns a raw type) */
     /** @return true if the expression is a raw instance of a generic class: what its calls return is erased, not typed by what their caller expects */
     private boolean isRawInstanceOfGenericClass(Expression expression) {
-        if (!(expression.getType() instanceof ObjectType type) || type.getTypeArguments() != null || type.getDimension() != 0 || !isRawReceiver(expression)) {
+        if (!(expression.getType() instanceof ObjectType instanceType) || instanceType.getTypeArguments() != null || instanceType.getDimension() != 0
+                || !isRawReceiver(expression)) {
             return false;
         }
-        TypeMaker.TypeTypes typeTypes = typeMaker.makeTypeTypes(type.getInternalName());
+        TypeMaker.TypeTypes typeTypes = typeMaker.makeTypeTypes(instanceType.getInternalName());
 
         return typeTypes != null && typeTypes.getTypeParameters() != null;
     }
 
+    /** @return true for the expressions whose raw type is the one the code declares (a variable, a method which returns a raw type) */
     private boolean isRawReceiver(Expression receiver) {
         if (receiver instanceof ClassFileMethodInvocationExpression invocation) {
             if (erasedReturns.contains(invocation)) {

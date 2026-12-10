@@ -367,4 +367,30 @@ public class RawLocalTest extends AbstractJdTest {
                 }
                 """, "b");
     }
+
+    /** The call which is used as a receiver is erased before the type of the call which uses it is looked at */
+    @Test
+    public void testCallOnTheResultOfAnErasedCall() throws Exception {
+        roundTrip("ErasedThenCalled", """
+                import java.util.ArrayList;
+                import java.util.List;
+                public class ErasedThenCalled {
+                    static class Box<E> {
+                        List<E> one(E value) {
+                            List<E> list = new ArrayList<>();
+                            list.add(value);
+                            return list;
+                        }
+                    }
+                    @SuppressWarnings({"rawtypes", "unchecked"})
+                    public static Object run() {
+                        Box b = new Box();
+                        if (((String) b.one("a").get(0)).isEmpty()) {
+                            return "empty";
+                        }
+                        return "full";
+                    }
+                }
+                """, "full");
+    }
 }

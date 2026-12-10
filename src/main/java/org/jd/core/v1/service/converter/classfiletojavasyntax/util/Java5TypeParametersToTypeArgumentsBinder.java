@@ -1135,7 +1135,8 @@ public final class Java5TypeParametersToTypeArgumentsBinder extends AbstractType
                     Type unboundReturnedType = mie.getType();
                     mie.setUnboundType(unboundReturnedType);
                     mie.setType(bindReturnedType(bindings, unboundReturnedType, parameterTypesBeforeBinding, parameters));
-                    if (isReturnErasedByRawReceiver(exp, expressionType, typeParameters, unboundReturnedType)) {
+                    // (a receiver which was bound after its type was read, and which a raw receiver erased, has no type arguments any more)
+                    if (isReturnErasedByRawReceiver(exp, erasedReturns.contains(exp) ? exp.getType() : expressionType, typeParameters, unboundReturnedType)) {
                         erasedReturns.add(mie);
                         mie.setType(erasedReturnType(mie));
                     }

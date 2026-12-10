@@ -476,7 +476,7 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
         } else if ("DiskLruCache".equals(repoName)) {
             replaceTestAssertion(projectDir.resolve("src/test/java/com/jakewharton/disklrucache/DiskLruCacheTest.java"),
                     "    assertThat(cache.executorService.getTaskCount()).isEqualTo(1);\n    cache.executorService.purge();",
-                    "    // Wait behind the cleanup scheduled by setMaxSize, without triggering cleanup ourselves.\n    cache.executorService.submit(new Runnable() {\n      @Override public void run() { }\n    }).get(10, java.util.concurrent.TimeUnit.SECONDS);\n    assertThat(cache.size()).isEqualTo(8);\n    assertAbsent(\"a\");\n    assertValue(\"b\", \"bb\", \"bbbb\");\n    assertValue(\"c\", \"c\", \"c\");");
+                    "    // The task count is exact once the executor has terminated: the one cleanup which setMaxSize schedules.\n    cache.executorService.shutdown();\n    assertThat(cache.executorService.awaitTermination(10, java.util.concurrent.TimeUnit.SECONDS)).isTrue();\n    assertThat(cache.executorService.getTaskCount()).isEqualTo(1);\n    assertThat(cache.size()).isEqualTo(8);\n    assertAbsent(\"a\");\n    assertValue(\"b\", \"bb\", \"bbbb\");\n    assertValue(\"c\", \"c\", \"c\");");
         }
     }
 
@@ -484,7 +484,8 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
      * Backport of https://github.com/apache/logging-log4j2/pull/3946, which is not in the release which is tested: a rollover which the cron
      * schedule triggers after the last message rolls an empty file, which failed 'RollingAppenderDirectCronTest' on a loaded runner, and the
      * listener could miss the first rollover. The test is the one of the branch '2.x' of Log4j: an empty file is not counted, and the three
-     * rollovers which hold messages are still required.
+     * rollovers which hold messages are still required. One change is added to it: the failure of an assertion in the listener, which the branch
+     * lets escape to the scheduler (it is logged and a later rollover hides it), fails the test.
      */
     static void backportRolloverCronTest(Path projectDir) throws IOException {
         if (!projectDir.endsWith("log4j-core")) {
@@ -516,6 +517,7 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
                                 }
                                 assertThat(lines.get(0)).startsWith(matcher.group(1));
                 """);
+        replaceTestAssertion(test, "} catch (final Exception ex) {", "} catch (final Exception | AssertionError ex) {");
     }
 
     private static void replaceTestAssertion(Path test, String original, String replacement) throws IOException {

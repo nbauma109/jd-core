@@ -439,6 +439,18 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
         }
     }
 
+    /**
+     * 'testInsertBreakSpecialHandling' passes no event to the action, which then works on the text component which had the focus last, left by an
+     * earlier test. The test does not run on the event thread, where an insertion moves no caret: the action reads the line before the first one
+     * ('ArrayIndexOutOfBoundsException', also with the released jar). The test forgets the focused component first, which a component does when
+     * it is removed: its assertions are the upstream ones.
+     */
+    private static void forgetFocusedTextComponent(Path projectDir) throws IOException {
+        replaceTestAssertion(projectDir.resolve("src/test/java/org/fife/ui/rsyntaxtextarea/RSyntaxDocumentTest.java"),
+                "\tvoid testInsertBreakSpecialHandling() {\n\n",
+                "\tvoid testInsertBreakSpecialHandling() {\n\n\t\t// No text component has the focus, as in a new JVM: with no event, the action has nothing to work on\n\t\tRSyntaxTextArea focused = new RSyntaxTextArea();\n\t\tfor (java.awt.event.FocusListener listener : focused.getFocusListeners()) {\n\t\t\tlistener.focusGained(new java.awt.event.FocusEvent(focused, java.awt.event.FocusEvent.FOCUS_GAINED));\n\t\t}\n\t\tfocused.removeNotify();\n\n");
+    }
+
     /** Keep the upstream network tests protocol-equivalent while removing their external service dependency. */
     private static void configureLocalWebTests(Path projectDir, String repoName, LocalWebFixture fixture) throws IOException {
         if ("commons-io".equals(repoName)) {
@@ -456,10 +468,11 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
     /** Backport deterministic assertions to the legacy upstream releases; both original tests fail on released bytecode. */
     private static void isolateLegacyTests(Path projectDir, String repoName) throws IOException {
         if ("scribejava".equals(repoName)) {
-            // The expected header lists the parameters of a HashMap in the order of an older Java: the released jar gives this one, as the same assertion shows
+            // Backport of https://github.com/scribejava/scribejava/commit/8aa7913a (and of a0ea48fe): the expected header lists the entries of a
+            // HashMap in an order which no Java guarantees, and the released jar does not give it
             replaceTestAssertion(projectDir.resolve("src/test/java/org/scribe/extractors/HeaderExtractorTest.java"),
-                    "\"OAuth oauth_callback=\\\"http%3A%2F%2Fexample%2Fcallback\\\", \" + \"oauth_signature=\\\"OAuth-Signature\\\", \"",
-                    "\"OAuth oauth_signature=\\\"OAuth-Signature\\\", \" + \"oauth_callback=\\\"http%3A%2F%2Fexample%2Fcallback\\\", \"");
+                    "    assertEquals(expected, header);",
+                    "    final String oauth = \"OAuth \";\n    final String callback = \"oauth_callback=\\\"http%3A%2F%2Fexample%2Fcallback\\\"\";\n    final String signature = \"oauth_signature=\\\"OAuth-Signature\\\"\";\n    final String key = \"oauth_consumer_key=\\\"AS%23%24%5E%2A%40%26\\\"\";\n    final String timestamp = \"oauth_timestamp=\\\"123456\\\"\";\n    assertTrue(header.startsWith(oauth));\n    assertTrue(header.contains(callback));\n    assertTrue(header.contains(signature));\n    assertTrue(header.contains(key));\n    assertTrue(header.contains(timestamp));\n    // Assert that header only contains the checked elements above and nothing else\n    assertEquals(\", , , \", header.replaceFirst(oauth, \"\").replaceFirst(callback, \"\").replaceFirst(signature, \"\")\n            .replaceFirst(key, \"\").replaceFirst(timestamp, \"\"));");
         } else if ("DiskLruCache".equals(repoName)) {
             replaceTestAssertion(projectDir.resolve("src/test/java/com/jakewharton/disklrucache/DiskLruCacheTest.java"),
                     "    assertThat(cache.executorService.getTaskCount()).isEqualTo(1);\n    cache.executorService.purge();",
@@ -854,6 +867,7 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
                     Files.move(rtf, canonical);
                 }
                 restoreFontTestDefaults(projectDir.toPath());
+                forgetFocusedTextComponent(projectDir.toPath());
             }
 
             // Some projects generate part of their sources from templates (e.g. gson's GsonBuildConfig): the

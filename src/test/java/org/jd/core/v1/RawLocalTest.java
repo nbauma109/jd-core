@@ -393,4 +393,30 @@ public class RawLocalTest extends AbstractJdTest {
                 }
                 """, "full");
     }
+
+    /** A generic method of a raw receiver returns its erasure: the cast to a parameterized type is needed, though a parameterized receiver would infer it */
+    @Test
+    public void testCastOfAGenericCallOnARawLocal() throws Exception {
+        roundTrip("GenericCallCast", """
+                import java.util.List;
+                public class GenericCallCast {
+                    static class Box<E> {
+                        void put(E value) {
+                        }
+                        <T> T make() {
+                            return null;
+                        }
+                    }
+                    @SuppressWarnings({"rawtypes", "unchecked"})
+                    static List<String> make() {
+                        Box b = new Box();
+                        b.put("a");
+                        return (List<String>) b.make();
+                    }
+                    public static Object run() {
+                        return String.valueOf(make());
+                    }
+                }
+                """, "null");
+    }
 }

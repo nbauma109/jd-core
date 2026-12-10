@@ -1138,6 +1138,7 @@ public final class Java5TypeParametersToTypeArgumentsBinder extends AbstractType
                     // (a receiver which was bound after its type was read, and which a raw receiver erased, has no type arguments any more)
                     if (isReturnErasedByRawReceiver(exp, erasedReturns.contains(exp) ? exp.getType() : expressionType, typeParameters, unboundReturnedType)) {
                         erasedReturns.add(mie);
+                        mie.setErasedByRawReceiver(true);
                         mie.setType(erasedReturnType(mie));
                     }
                     mie.setTypeBounds(typeBounds);

@@ -69,6 +69,7 @@ import org.jd.core.v1.service.converter.classfiletojavasyntax.model.javasyntax.e
 import org.jd.core.v1.service.converter.classfiletojavasyntax.model.javasyntax.expression.ClassFileNewExpression;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.model.javasyntax.expression.ClassFileSuperConstructorInvocationExpression;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.model.localvariable.AbstractLocalVariable;
+import org.jd.core.v1.service.converter.classfiletojavasyntax.model.localvariable.ObjectLocalVariable;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.util.TypeMaker.TypeTypes;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.visitor.AutoboxingVisitor;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.visitor.BaseTypeToTypeArgumentVisitor;
@@ -89,6 +90,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.StreamSupport;
 
 import static org.apache.bcel.Const.ACC_STATIC;
 import static org.jd.core.v1.model.javasyntax.type.ObjectType.TYPE_OBJECT;
@@ -113,6 +115,8 @@ public final class Java5TypeParametersToTypeArgumentsBinder extends AbstractType
     private final Map<String, TypeArgument> contextualBindings;
     private final Map<String, BaseType> contextualTypeBounds;
 
+    /** The calls whose returned type a raw receiver erased */
+    private final Set<MethodInvocationExpression> erasedReturns = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<MethodInvocationExpression> chainBoundFirst = Collections.newSetFromMap(new IdentityHashMap<>());
     private boolean parametersFirst;
     private final boolean omitNonWildcardTypeArguments;
@@ -751,19 +755,81 @@ public final class Java5TypeParametersToTypeArgumentsBinder extends AbstractType
                 || typeArgument == WildcardTypeArgument.WILDCARD_TYPE_ARGUMENT;
     }
 
-    private static boolean isClassTypeVariableOfRawReceiver(Expression receiver, Type receiverType, BaseTypeParameter classTypeParameters,
-            BaseTypeParameter methodTypeParameters, Type returnedType) {
-        if (classTypeParameters == null || !(returnedType instanceof GenericType genericType)
-                || !(receiverType instanceof ObjectType receiverObjectType) || receiverObjectType.getTypeArguments() != null
+    /**
+     * @return true if the type which the call returns is erased: the members of a raw type are (JLS 4.8), so a type variable is its bound, and a
+     *         parameterized type is its raw type, whatever the arguments of the call bound the variables to. Their erasure is in the descriptor.
+     */
+    private boolean isReturnErasedByRawReceiver(Expression receiver, Type receiverType, BaseTypeParameter classTypeParameters, Type returnedType) {
+        // (only a generic class has a raw type: a method with type variables of a class which has none is not erased)
+        if (classTypeParameters == null || !(receiverType instanceof ObjectType receiverObjectType) || receiverObjectType.getTypeArguments() != null
                 || receiverObjectType.getDimension() != 0 || !isRawReceiver(receiver)) {
             return false;
         }
-        return declares(classTypeParameters, genericType.getName()) && !declares(methodTypeParameters, genericType.getName());
+        return returnedType instanceof GenericType || returnedType instanceof ObjectType returnedObjectType && returnedObjectType.getTypeArguments() != null;
+    }
+
+    /** @return the type which the descriptor of the call returns: the erasure of the type which the method declares */
+    private Type erasedReturnType(ClassFileMethodInvocationExpression call) {
+        String descriptor = call.getDescriptor();
+
+        return typeMaker.makeFromSignature(descriptor.substring(descriptor.indexOf(')') + 1));
+    }
+
+    /**
+     * @return true if the expression is, or will be once its calls are bound, a raw instance of a generic class: a call on a raw instance
+     *         returns an erased type, so a parameterized type which it returns is raw too ('b.set(x).set(y)' on a raw 'b')
+     */
+    private boolean willBeRawInstanceOfGenericClass(Expression expression) {
+        if (isRawInstanceOfGenericClass(expression)) {
+            return true;
+        }
+        return isCallChainOnRawInstance(expression);
+    }
+
+    /** @return true if the expression is a call which is not bound yet, of a chain which starts at a raw instance and returns parameterized types */
+    private boolean isCallChainOnRawInstance(Expression expression) {
+        if (!(expression instanceof ClassFileMethodInvocationExpression call) || call.isBound()
+                || !(call.getType() instanceof ObjectType returned) || returned.getTypeArguments() == null) {
+            return false;
+        }
+        Expression receiver = call.getExpression();
+
+        // a parameter does not start a chain: the one of a lambda has the erased type of its synthetic method, but it is not raw
+        return isRawInstanceOfGenericClass(receiver) && !isParameter(receiver) || isCallChainOnRawInstance(receiver);
+    }
+
+    private static boolean isParameter(Expression expression) {
+        return expression instanceof ClassFileLocalVariableReferenceExpression local && local.getLocalVariable().getFromOffset() == 0;
+    }
+
+    /** @return the type arguments which the superclass gives to the class which an 'invokespecial' names, itself or one of its ancestors */
+    private BaseTypeArgument typeArgumentsOfTheAncestor(ObjectType superType, String ancestorInternalName) {
+        if (superType == null || superType.getInternalName().equals(ancestorInternalName)) {
+            return superType == null ? null : superType.getTypeArguments();
+        }
+        ObjectType ancestor = typeMaker.searchSuperParameterizedType(typeMaker.makeFromInternalTypeName(ancestorInternalName), superType);
+
+        return ancestor == null ? null : ancestor.getTypeArguments();
+    }
+
+    /** @return true if the expression is a raw instance of a generic class: what its calls return is erased, not typed by what their caller expects */
+    private boolean isRawInstanceOfGenericClass(Expression expression) {
+        if (!(expression.getType() instanceof ObjectType instanceType) || instanceType.getTypeArguments() != null || instanceType.getDimension() != 0
+                || !isRawReceiver(expression)) {
+            return false;
+        }
+        TypeMaker.TypeTypes typeTypes = typeMaker.makeTypeTypes(instanceType.getInternalName());
+
+        return typeTypes != null && typeTypes.getTypeParameters() != null;
     }
 
     /** @return true for the expressions whose raw type is the one the code declares (a variable, a method which returns a raw type) */
-    private static boolean isRawReceiver(Expression receiver) {
+    private boolean isRawReceiver(Expression receiver) {
         if (receiver instanceof ClassFileMethodInvocationExpression invocation) {
+            if (erasedReturns.contains(invocation)) {
+                // (a raw receiver erased what this call returns: the type which the call is declared with has type arguments, the one it has has none)
+                return true;
+            }
             // (the receiver may not have been bound yet: its type is then the one it is declared with)
             Type declared = invocation.getUnboundType() != null ? invocation.getUnboundType() : invocation.getType();
 
@@ -911,6 +977,49 @@ public final class Java5TypeParametersToTypeArgumentsBinder extends AbstractType
     /** --- ExpressionVisitor --- */
     private Type type;
 
+    /** @return true if a type variable of the class has a bound: the type which a cast gives to the local could be outside of it */
+    private boolean hasBoundedTypeParameter(String internalName) {
+        TypeMaker.TypeTypes typeTypes = typeMaker.makeTypeTypes(internalName);
+
+        if (typeTypes == null || typeTypes.getTypeParameters() == null) {
+            return false;
+        }
+        for (TypeParameter typeParameter : typeTypes.getTypeParameters()) {
+            if (typeParameter instanceof TypeParameterWithTypeBounds) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** @return true if a parameter has a type variable: its argument could give a type argument to the receiver */
+    private boolean hasTypeVariable(BaseType parameterTypes) {
+        if (parameterTypes == null) {
+            return false;
+        }
+        for (Type parameterType : parameterTypes) {
+            searchInTypeArgumentVisitor.init();
+            parameterType.accept(searchInTypeArgumentVisitor);
+            if (searchInTypeArgumentVisitor.containsGeneric()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** @return true if the expression is a local which is raw in the class file (the 'LocalVariableTypeTable' gives it no type arguments) and still is */
+    private static boolean isRawLocalWithoutTypeArguments(Expression expression) {
+        return expression instanceof ClassFileLocalVariableReferenceExpression local && local.getLocalVariable() instanceof ObjectLocalVariable variable
+                && variable.getFromOffset() > 0 && variable.wasOriginallyRaw() && variable.getType() instanceof ObjectType type && type.getTypeArguments() == null;
+    }
+
+    /** @return the type arguments with which the interface is implemented, or null if it is raw: the class names the interface which 'I.super' calls */
+    private static BaseTypeArgument typeArgumentsOfTheInterface(BaseType interfaces, String internalName) {
+        return interfaces == null ? null : StreamSupport.stream(interfaces.spliterator(), false)
+                .filter(interfaceType -> interfaceType instanceof ObjectType objectType && objectType.getInternalName().equals(internalName))
+                .findFirst().map(interfaceType -> ((ObjectType) interfaceType).getTypeArguments()).orElse(null);
+    }
+
     @Override
     public void visit(MethodInvocationExpression expression) {
         ClassFileMethodInvocationExpression mie = (ClassFileMethodInvocationExpression)expression;
@@ -920,7 +1029,6 @@ public final class Java5TypeParametersToTypeArgumentsBinder extends AbstractType
             BaseExpression parameters = mie.getParameters();
             Expression exp = mie.getExpression();
             Type expressionType = exp.getType();
-
             if (mie.getTypeParameters() != null && parameters != null) {
                 // 'flatMap(list.spliterator(), f)': the type of the argument tells the call's type variables
                 for (Expression parameter : parameters) {
@@ -946,8 +1054,8 @@ public final class Java5TypeParametersToTypeArgumentsBinder extends AbstractType
                 this.type = typeBeforeBindParameters;
             }
 
-            if (!parametersFirst && exp instanceof ClassFileMethodInvocationExpression receiverCall && !receiverCall.isBound() && receiverCall.getTypeParameters() == null
-                    && hasOnlyKnownTypeArguments(receiverCall.getExpression().getType())) {
+            if (!parametersFirst && exp instanceof ClassFileMethodInvocationExpression receiverCall && !receiverCall.isBound() && (receiverCall.getTypeParameters() == null && hasOnlyKnownTypeArguments(receiverCall.getExpression().getType())
+                        || willBeRawInstanceOfGenericClass(receiverCall.getExpression()))) {
                 // 'FOR_GENERIC_TYPE.classesOnly().collectTypes(x)': a receiver without type parameters is typed by its own receiver,
                 // not by the type its caller is expected to return
                 Type typeBeforeVisitingReceiver = this.type;
@@ -966,9 +1074,13 @@ public final class Java5TypeParametersToTypeArgumentsBinder extends AbstractType
                     BaseTypeParameter methodTypeParameters = mie.getTypeParameters();
                     BaseTypeArgument typeArguments = null;
 
-                    if (exp.isSuperExpression()) {
+                    if (exp instanceof QualifiedSuperExpression qualifiedSuper) {
+                        // 'I.super.get()': the type arguments are the ones with which this class implements the interface, not the ones of its superclass
                         typeTypes = typeMaker.makeTypeTypes(internalTypeName);
-                        typeArguments = typeTypes == null || typeTypes.getSuperType() == null ? null : typeTypes.getSuperType().getTypeArguments();
+                        typeArguments = typeTypes == null ? null : typeArgumentsOfTheInterface(typeTypes.getInterfaces(), qualifiedSuper.getType().getInternalName());
+                    } else if (exp.isSuperExpression()) {
+                        typeTypes = typeMaker.makeTypeTypes(internalTypeName);
+                        typeArguments = typeTypes == null ? null : typeArgumentsOfTheAncestor(typeTypes.getSuperType(), mie.getInternalTypeName());
                     } else if (exp.isMethodInvocationExpression()) {
                         Type t = getExpressionType((ClassFileMethodInvocationExpression) exp);
                         if (t != null && t.isObjectType()) {
@@ -1023,9 +1135,11 @@ public final class Java5TypeParametersToTypeArgumentsBinder extends AbstractType
                     Type unboundReturnedType = mie.getType();
                     mie.setUnboundType(unboundReturnedType);
                     mie.setType(bindReturnedType(bindings, unboundReturnedType, parameterTypesBeforeBinding, parameters));
-                    if (isClassTypeVariableOfRawReceiver(exp, expressionType, typeParameters, methodTypeParameters, unboundReturnedType)) {
-                        // The members of a raw type are erased: this is what the type variable of its class becomes
-                        mie.setType(TYPE_OBJECT.createType(mie.getType().getDimension()));
+                    // (a receiver which was bound after its type was read, and which a raw receiver erased, has no type arguments any more)
+                    if (isReturnErasedByRawReceiver(exp, erasedReturns.contains(exp) ? exp.getType() : expressionType, typeParameters, unboundReturnedType)) {
+                        erasedReturns.add(mie);
+                        mie.setErasedByRawReceiver(true);
+                        mie.setType(erasedReturnType(mie));
                     }
                     mie.setTypeBounds(typeBounds);
                     mie.setTypeBindings(bindings);
@@ -1074,7 +1188,12 @@ public final class Java5TypeParametersToTypeArgumentsBinder extends AbstractType
             this.type = expressionType;
 
             if (!parametersFirst) {
-                exp.accept(this);
+                // The arguments of a call do not tell the type arguments of a local which the class file does not declare: it is raw
+                // (a later value of another type would need them to change, with everything which was bound with them). What the call
+                // returns can: 'Class c = it.next()', unless a type variable has a bound which a cast cannot tell is respected.
+                if (!(isRawLocalWithoutTypeArguments(exp) && (hasTypeVariable(mie.getUnboundParameterTypes()) || hasBoundedTypeParameter(mie.getInternalTypeName())))) {
+                    exp.accept(this);
+                }
                 bindParameters(parameterTypes, parameters);
             }
 

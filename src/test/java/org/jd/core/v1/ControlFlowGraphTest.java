@@ -3906,7 +3906,7 @@ public class ControlFlowGraphTest extends TestCase {
         for (int i = 0; i < constants.length; i++) {
             if (constants[i] instanceof ConstantCP constantCP) {
                 ConstantNameAndType cnat = cp.getConstant(constantCP.getNameAndTypeIndex());
-                constants[cnat.getSignatureIndex()] = new ConstantUtf8("()V");
+                constants[cnat.getSignatureIndex()] = new ConstantUtf8(constantCP instanceof ConstantFieldref ? "Ljava/lang/Object;" : "()V");
             }
         }
         List<CodeException> codeExceptions = new ArrayList<>();
@@ -4453,7 +4453,7 @@ public class ControlFlowGraphTest extends TestCase {
         for (int i = 0; i < constants.length; i++) {
             if (constants[i] instanceof ConstantCP constantCP) {
                 ConstantNameAndType cnat = cp.getConstant(constantCP.getNameAndTypeIndex());
-                constants[cnat.getSignatureIndex()] = new ConstantUtf8("()V");
+                constants[cnat.getSignatureIndex()] = new ConstantUtf8(constantCP instanceof ConstantFieldref ? "Ljava/lang/Object;" : "()V");
             }
         }
         List<CodeException> codeExceptions = new ArrayList<>();
@@ -6107,7 +6107,7 @@ public class ControlFlowGraphTest extends TestCase {
         for (int i = 0; i < constants.length; i++) {
             if (constants[i] instanceof ConstantCP constantCP) {
                 ConstantNameAndType cnat = cp.getConstant(constantCP.getNameAndTypeIndex());
-                constants[cnat.getSignatureIndex()] = new ConstantUtf8("()V");
+                constants[cnat.getSignatureIndex()] = new ConstantUtf8(constantCP instanceof ConstantFieldref ? "Ljava/lang/Object;" : "()V");
             }
         }
         List<CodeException> codeExceptions = new ArrayList<>();

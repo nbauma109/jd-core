@@ -15,6 +15,8 @@ import org.apache.bcel.classfile.ConstantPool;
 import org.apache.bcel.classfile.LineNumber;
 import org.apache.bcel.classfile.LineNumberTable;
 import org.apache.bcel.classfile.Method;
+import org.apache.bcel.generic.ConstantPoolGen;
+import org.apache.bcel.generic.InstructionList;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.model.cfg.BasicBlock;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.model.cfg.BasicBlock.SwitchCase;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.model.cfg.ControlFlowGraph;
@@ -22,6 +24,7 @@ import org.jd.core.v1.util.DefaultList;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -29,6 +32,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.WeakHashMap;
 
 import static org.apache.bcel.Const.AASTORE;
 import static org.apache.bcel.Const.ALOAD;
@@ -169,6 +173,7 @@ public class ControlFlowGraphMaker {
         ConstantPool constants = method.getConstantPool();
         byte[] code = attributeCode.getCode();
         int length = code.length;
+        int[] stackSlotDepths = stackSlotDepths(constants, code);
         BasicBlock[] map = new BasicBlock[length];
         char[] types = new char[length];                   // 'c' for conditional instruction, 'g' for goto, 't' for throw, 's' for switch, 'r' for return
         int[] nextOffsets = new int[length];               // Next instruction offsets
@@ -189,6 +194,7 @@ public class ControlFlowGraphMaker {
         }
         int opcode;
         for (int offset=0; offset<length; offset++) {
+            int previousInstructionOffset = lastOffset;
             nextOffsets[lastOffset] = offset;
             lastOffset = offset;
 
@@ -234,7 +240,9 @@ public class ControlFlowGraphMaker {
                 case ISTORE, LSTORE, FSTORE, DSTORE, ASTORE:
                     boolean patternStore = patternStoreOffsets.contains(offset);
                     offset++;
-                    if (!patternStore) {
+                    // A duplicated assignment result remains part of the following expression.
+                    // Keep the previous complete statement boundary, not the embedded store.
+                    if (!patternStore && stackSlotDepths[offset + 1] <= stackSlotDepths[lastStatementOffset + 1]) {
                         lastStatementOffset = offset;
                     }
                     break;
@@ -246,7 +254,7 @@ public class ControlFlowGraphMaker {
                      IASTORE, LASTORE, FASTORE, DASTORE, AASTORE, BASTORE, CASTORE, SASTORE,
                      POP, POP2,
                      MONITORENTER, MONITOREXIT:
-                    if (!patternStoreOffsets.contains(offset)) {
+                    if (!patternStoreOffsets.contains(offset) && stackSlotDepths[offset + 1] <= stackSlotDepths[lastStatementOffset + 1]) {
                         lastStatementOffset = offset;
                     }
                     break;
@@ -261,7 +269,9 @@ public class ControlFlowGraphMaker {
                     break;
                 case PUTSTATIC, PUTFIELD:
                     offset += 2;
-                    lastStatementOffset = offset;
+                    if (stackSlotDepths[offset + 1] <= stackSlotDepths[lastStatementOffset + 1]) {
+                        lastStatementOffset = offset;
+                    }
                     break;
                 case INVOKEVIRTUAL, INVOKESPECIAL, INVOKESTATIC:
                     ConstantCP constantMemberRef = constants.getConstant( (code[++offset] & 255) << 8 | code[++offset] & 255 );
@@ -296,7 +306,7 @@ public class ControlFlowGraphMaker {
                     offset += 2;
                     break;
                 case GOTO:
-                    char type = lastStatementOffset+1 == offset ? 'g' : 'G';
+                    char gotoType = gotoType(lastStatementOffset+1 == offset, patternStoreOffsets.contains(previousInstructionOffset));
 
                     if (lastStatementOffset != -1) {
                         map[lastStatementOffset + 1] = MARK;
@@ -304,7 +314,7 @@ public class ControlFlowGraphMaker {
                     // The target of a conditional or an unconditional goto/jump instruction is a leader
                     int branchOffset = offset + (short)((code[++offset] & 255) << 8 | code[++offset] & 255);
                     map[branchOffset] = MARK;
-                    types[offset] = type;
+                    types[offset] = gotoType;
                     branchOffsets[offset] = branchOffset;
                     // The instruction that immediately follows a conditional or an unconditional goto/jump instruction is a leader
                     if (offset + 1 < length) {
@@ -455,11 +465,11 @@ public class ControlFlowGraphMaker {
                     offset += 3;
                     break;
                 case GOTO_W:
-                    type = lastStatementOffset+1 == offset ? 'g' : 'G';
+                    char wideGotoType = gotoType(lastStatementOffset+1 == offset, patternStoreOffsets.contains(previousInstructionOffset));
 
                     branchOffset = offset + ((code[++offset] & 255) << 24 | (code[++offset] & 255) << 16 | (code[++offset] & 255) << 8 | code[++offset] & 255);
                     map[branchOffset] = MARK;
-                    types[offset] = type;
+                    types[offset] = wideGotoType;
                     branchOffsets[offset] = branchOffset;
                     // The instruction that immediately follows a conditional or an unconditional goto/jump instruction is a leader
                     if (offset + 1 < length) {
@@ -525,7 +535,7 @@ public class ControlFlowGraphMaker {
                         && lineNumberTable[i + 1].getLineNumber() == lineNumber;
 
                 // The Eclipse compiler goes back to the line of an operator inside its expression: no statement starts where values are on the stack
-                if (!syntheticFirstLineDip && lineNumber > lineNumberEntry.getLineNumber() && !leavesValuesOnTheStack(cfg, constants, code, map, offset)) {
+                if (!syntheticFirstLineDip && lineNumber > lineNumberEntry.getLineNumber() && !leavesValuesOnTheStack(stackSlotDepths, map, offset)) {
                     map[offset] = MARK;
                 }
 
@@ -573,8 +583,12 @@ public class ControlFlowGraphMaker {
                     basicBlock.setNext(successor);
                     successor.getPredecessors().add(basicBlock);
                     break;
-                case 'G': // Goto in ternary operator
-                    basicBlock.setType(TYPE_GOTO_IN_TERNARY_OPERATOR);
+                case 'P', 'G': // Goto after an instanceof pattern binding, or goto in ternary operator
+                    // A pattern binding has no independently printed statement, but its astore
+                    // consumes the cast value. A following jump need not carry a ternary result.
+                    basicBlock.setType(types[lastInstructionOffset] == 'P'
+                            && stackSlotDepths[basicBlock.getToOffset()] <= stackSlotDepths[basicBlock.getFromOffset()]
+                            ? TYPE_STATEMENTS : TYPE_GOTO_IN_TERNARY_OPERATOR);
                     successor = map[branchOffsets[lastInstructionOffset]];
                     basicBlock.setNext(successor);
                     successor.getPredecessors().add(basicBlock);
@@ -741,7 +755,7 @@ public class ControlFlowGraphMaker {
         for (BasicBlock bb : basicBlocks) {
             next = bb.getNext();
             if (bb.getType() == TYPE_STATEMENTS && next.getPredecessors().size() == 1) {
-                if (next.getType() == TYPE_GOTO && ByteCodeUtil.evalStackDepth(constants, code, bb) > 0) {
+                if (next.getType() == TYPE_GOTO && stackSlotDepths[bb.getToOffset()] > stackSlotDepths[bb.getFromOffset()]) {
                     // Transform STATEMENTS and GOTO to GOTO_IN_TERNARY_OPERATOR
                     bb.setType(TYPE_GOTO_IN_TERNARY_OPERATOR);
                     bb.setToOffset(next.getToOffset());
@@ -753,7 +767,7 @@ public class ControlFlowGraphMaker {
                     if (bb.getNext().getNext() == bb) {
                         bb.setType(TYPE_STATEMENTS);
                     }
-                } else if (next.getType() == TYPE_CONDITIONAL_BRANCH && ByteCodeUtil.evalStackDepth(constants, code, bb) > 0) {
+                } else if (next.getType() == TYPE_CONDITIONAL_BRANCH && stackSlotDepths[bb.getToOffset()] > stackSlotDepths[bb.getFromOffset()]) {
                     // Merge STATEMENTS and CONDITIONAL_BRANCH
                     bb.setType(TYPE_CONDITIONAL_BRANCH);
                     bb.setToOffset(next.getToOffset());
@@ -772,15 +786,48 @@ public class ControlFlowGraphMaker {
         return cfg;
     }
 
+    /** @return 'g' for a goto which ends a statement, 'P' for one which follows the store of a pattern binding, 'G' for another one */
+    private static char gotoType(boolean endsStatement, boolean followsPatternStore) {
+        if (endsStatement) {
+            return 'g';
+        }
+        return followsPatternStore ? 'P' : 'G';
+    }
+
     /** @return true if the instructions between the previous start of a block and the offset leave values on the operand stack */
-    private static boolean leavesValuesOnTheStack(ControlFlowGraph cfg, ConstantPool constants, byte[] code, BasicBlock[] map, int offset) {
+    private static boolean leavesValuesOnTheStack(int[] stackSlotDepths, BasicBlock[] map, int offset) {
         int start = offset - 1;
 
         while (start > 0 && map[start] == null) {
             start--;
         }
-        // The block of these instructions only: it is not one of the graph
-        return ByteCodeUtil.evalStackDepth(constants, code, new BasicBlock(cfg, -1, TYPE_STATEMENTS, start, offset, false)) > 0;
+        return stackSlotDepths[offset] > stackSlotDepths[start];
+    }
+
+    /**
+     * The pools which the instructions read, by the pool of the class: indexing a pool is costly, so it is done once for the class whose methods
+     * are made (a maker is made for each method). The pools are only read.
+     */
+    private static final Map<ConstantPool, ConstantPoolGen> INDEXED_POOLS = Collections.synchronizedMap(new WeakHashMap<>());
+
+    /**
+     * Cumulative JVM operand-stack slot effects at instruction boundaries. Only differences
+     * within a basic block are used. Unlike expression counts, slot effects are exact even
+     * for category-2 duplication instructions such as DUP2_X1.
+     */
+    private static int[] stackSlotDepths(ConstantPool constants, byte[] code) {
+        ConstantPoolGen pool = INDEXED_POOLS.computeIfAbsent(constants, ConstantPoolGen::new);
+        InstructionList instructions = new InstructionList(code);
+        int[] depths = new int[code.length + 1];
+        int depth = 0;
+        for (var handle : instructions) {
+            var instruction = handle.getInstruction();
+            depths[handle.getPosition()] = depth;
+            depth += instruction.produceStack(pool) - instruction.consumeStack(pool);
+        }
+        depths[code.length] = depth;
+        instructions.dispose();
+        return depths;
     }
 
     protected static boolean checkILOADForIINC(byte[] code, int offset, int index) {

@@ -761,8 +761,10 @@ public class Frame {
             int toOffset = fs.getToOffset();
 
             for (Expression exp : init) {
+                int previousSize = expressions.size();
                 splitMultiAssignment(toOffset, undeclaredLocalVariablesInStatement, expressions, exp);
-                if (expressions.isEmpty()) {
+                // Every initializer must survive, including independent assignments after the first one.
+                if (expressions.size() == previousSize) {
                     expressions.add(exp);
                 }
             }
@@ -793,10 +795,15 @@ public class Frame {
         return false;
     }
 
+    /** @return true for 'variable = value': only this one can be the declaration of a variable */
+    private static boolean isAssignmentOfALocalVariable(Expression expression) {
+        return expression.isBinaryOperatorExpression() && "=".equals(expression.getOperator()) && expression.getLeftExpression().isLocalVariableReferenceExpression();
+    }
+
     protected void updateForStatement(
             Set<AbstractLocalVariable> undeclaredLocalVariables, Set<AbstractLocalVariable> undeclaredLocalVariablesInStatement,
             ClassFileForStatement forStatement, Expression init) {
-        if (!init.isBinaryOperatorExpression() || !init.getLeftExpression().isLocalVariableReferenceExpression()) {
+        if (!isAssignmentOfALocalVariable(init)) {
             return;
         }
 
@@ -870,13 +877,14 @@ public class Frame {
 
         AbstractLocalVariable localVariable;
         for (Expression expression : init) {
-            if (!expression.isBinaryOperatorExpression() || !expression.getLeftExpression().isLocalVariableReferenceExpression()) {
+            if (!isAssignmentOfALocalVariable(expression)) {
                 return;
             }
 
             localVariable = ((ClassFileLocalVariableReferenceExpression)expression.getLeftExpression()).getLocalVariable();
 
-            if (localVariable.isDeclared() || localVariable.getToOffset() > forStatement.getToOffset()) {
+            // (a variable is declared once: a second assignment of it stays an expression, as 'i += 2' does)
+            if (localVariable.isDeclared() || localVariable.getToOffset() > forStatement.getToOffset() || localVariables.contains(localVariable)) {
                 return;
             }
 

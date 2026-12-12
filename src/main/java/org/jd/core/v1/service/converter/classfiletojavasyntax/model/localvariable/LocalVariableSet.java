@@ -129,7 +129,7 @@ public class LocalVariableSet {
             while (lv != null) {
                 if (lv.getFromOffset() == offset) {
                     ObjectLocalVariable olv = (ObjectLocalVariable)lv;
-                    olv.type = type;
+                    olv.setTypeOfTypeTable(type);
                     break;
                 }
 

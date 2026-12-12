@@ -20,11 +20,13 @@ import static org.jd.core.v1.model.javasyntax.type.ObjectType.TYPE_UNDEFINED_OBJ
 public class ObjectLocalVariable extends AbstractLocalVariable {
     private final TypeMaker typeMaker;
     protected Type type;
+    private boolean originallyRaw;
 
     public ObjectLocalVariable(TypeMaker typeMaker, int index, int offset, Type type, String name) {
         super(index, offset, name);
         this.typeMaker = typeMaker;
         this.type = type;
+        this.originallyRaw = type instanceof ObjectType ot && ot.getTypeArguments() == null;
     }
 
     public ObjectLocalVariable(TypeMaker typeMaker, int index, int offset, Type type, String name, boolean declared) {
@@ -36,6 +38,17 @@ public class ObjectLocalVariable extends AbstractLocalVariable {
         super(index, offset, null);
         this.typeMaker = typeMaker;
         this.type = objectLocalVariable.type;
+        this.originallyRaw = objectLocalVariable.originallyRaw;
+    }
+
+    /** The type which the 'LocalVariableTypeTable' gives to the variable: the class file declares it, so the variable was not raw if it has type arguments */
+    void setTypeOfTypeTable(ObjectType type) {
+        this.type = type;
+        this.originallyRaw = type.getTypeArguments() == null;
+    }
+
+    public boolean wasOriginallyRaw() {
+        return originallyRaw;
     }
 
     @Override

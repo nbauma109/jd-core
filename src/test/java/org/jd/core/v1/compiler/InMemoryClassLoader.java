@@ -31,7 +31,8 @@ public class InMemoryClassLoader extends ClassLoader implements Loader {
     
     @Override
     protected Class<?> findClass(String name) throws ClassNotFoundException {
-        byte[] byteCode = getByteCode(name);
+        // the JVM asks for 'Outer$Inner', which is stored as 'Outer.Inner'
+        byte[] byteCode = getByteCode(internalNameToFullyQualifiedName(name));
         if (byteCode != null) {
             return defineClass(name, byteCode, 0, byteCode.length);
         }

@@ -97,7 +97,12 @@ public class AutoboxingVisitor extends AbstractUpdateExpressionVisitor {
 
     @Override
     public void visit(CastExpression expression) {
-        if (expression.getType().isGenericType() && isBoxingMethod(expression.getExpression())) {
+        if (expression.getType().isPrimitiveType() && expression.getExpression().isMethodInvocationExpression()
+                && isUnboxingMethod(expression.getExpression())
+                && !expression.getType().equals(expression.getExpression().getType())) {
+            // A narrowing conversion after unboxing cannot cast the wrapper directly.
+            expression.getExpression().accept(this);
+        } else if (expression.getType().isGenericType() && isBoxingMethod(expression.getExpression())) {
             // '(T) Integer.valueOf(0)': the primitive cannot be cast to a type variable, only its box can
             expression.getExpression().accept(this);
         } else {

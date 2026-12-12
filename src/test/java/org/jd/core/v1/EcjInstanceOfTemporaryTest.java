@@ -37,7 +37,8 @@ public class EcjInstanceOfTemporaryTest extends AbstractJdTest {
         assertTrue(printed, source.contains("if (make() instanceof Method method1)"));
         // the result of a generic call has another type for the source: the test of the value stays, with its cast
         assertTrue(printed, source.contains("if ((object = this.supplier.get()) instanceof Type) { Type type2 = (Type)object;"));
-        assertTrue(printed, source.contains("if (provideBase() instanceof Method method2)"));
+        // The original invokespecial is explicit super dispatch, even when the current class does not override the method.
+        assertTrue(printed, source.contains("if (super.provideBase() instanceof Method method2)"));
         // the elements of an array field are typed by the field: the test is the pattern
         assertTrue(printed, source.contains("if (this.array[0] instanceof Type type1)"));
         // the variable which the code reads after the test is no temporary of the compiler: its assignment stays, between parentheses

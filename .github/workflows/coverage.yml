@@ -60,6 +60,20 @@ jobs:
       - name: Build with Maven (excluding JarFileToJavaSourceTest)
         run: mvn "-Dtest=Test*,*Test,*Tests,*TestCase,!JarFileToJavaSourceTest" test jacoco:report --no-transfer-progress
 
+      - name: Report failing unit tests
+        if: failure()
+        run: |
+          if [ -d target/surefire-reports ]; then
+            grep -hE 'Tests run:.*(Failures: [1-9]|Errors: [1-9])|<<< (FAILURE|ERROR)' target/surefire-reports/*.txt || true
+          fi
+      - name: Keep failing unit test diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: unit-test-diagnostics-java-${{ matrix.java }}
+          path: target/surefire-reports/
+          if-no-files-found: warn
+
       - name: Name the coverage report (other tests)
         run: cp target/site/jacoco/jacoco.xml "target/site/jacoco/coverage-other-tests-java-${{ matrix.java }}.xml"
       - name: Keep the coverage report (other tests)
@@ -104,6 +118,7 @@ jobs:
           - testJSoup
           - testJUnit4
           - testMimecraft
+          - testRSyntaxTextArea
           - testScribe
           - testSparkCore
           - testLog4jApi
@@ -130,6 +145,12 @@ jobs:
       - name: Remember JDK 8 home
         if: matrix.testMethod == 'testCommonsMath3' || matrix.testMethod == 'testSparkCore' || matrix.testMethod == 'testScribe' || matrix.testMethod == 'testJavaPoet'
         run: echo "JAVA8_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
+      - name: Set up JDK 25 for RSyntaxTextArea and ECJ upstream tests
+        if: matrix.testMethod == 'testRSyntaxTextArea' || matrix.testMethod == 'testECJ'
+        uses: actions/setup-java@v6
+        with:
+          distribution: 'temurin'
+          java-version: 25
       - name: Set up JDK ${{ matrix.java }}
         uses: actions/setup-java@v6
         with:
@@ -158,7 +179,12 @@ jobs:
             --exclude='resolver-status.properties' \
             "$HOME/.m2/repository/" target/m2-local/
       - name: Build with Maven (JarFileToJavaSourceTest#${{ matrix.testMethod }})
-        run: mvn "-Dtest=JarFileToJavaSourceTest#${{ matrix.testMethod }}" test jacoco:report --no-transfer-progress
+        run: |
+          if [ "${{ matrix.testMethod }}" = "testRSyntaxTextArea" ]; then
+            xvfb-run -a mvn "-Dtest=JarFileToJavaSourceTest#${{ matrix.testMethod }}" test jacoco:report --no-transfer-progress
+          else
+            mvn "-Dtest=JarFileToJavaSourceTest#${{ matrix.testMethod }}" test jacoco:report --no-transfer-progress
+          fi
 
       - name: Name the coverage report (JarFileToJavaSourceTest#${{ matrix.testMethod }})
         run: cp target/site/jacoco/jacoco.xml "target/site/jacoco/coverage-jarfile-java-${{ matrix.java }}-${{ matrix.testMethod }}.xml"

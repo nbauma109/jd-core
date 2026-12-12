@@ -357,7 +357,9 @@ public abstract class ControlFlowGraphReducer {
 
             if (nextNext.matchType(GROUP_END) && nextNext.getFromOffset() < maxOffset) {
                 BasicBlock branchNext = branch.getNext();
-                if (nextNext.matchType(TYPE_SWITCH_BREAK) && branchNext.matchType(TYPE_SWITCH_BREAK) && next.matchType(TYPE_STATEMENTS) && branch.matchType(TYPE_STATEMENTS|TYPE_IF_ELSE)) {
+                if (nextNext.matchType(TYPE_SWITCH_BREAK) && branchNext.matchType(TYPE_SWITCH_BREAK) && next.matchType(TYPE_STATEMENTS) && branch.matchType(TYPE_STATEMENTS|TYPE_IF_ELSE)
+                        // A block which another condition reaches too is not the 'else' of this one only: it follows the 'if'
+                        && branch.getPredecessors().size() == 1) {
                     createIfElse(TYPE_IF_ELSE, basicBlock, next, nextLast, branch, branch, nextNext);
                 } else {
                     createIf(basicBlock, next, nextNext, branch);
@@ -879,6 +881,19 @@ public abstract class ControlFlowGraphReducer {
         return false;
     }
 
+    private static boolean skipsIntermediateCase(BasicBlock switchBlock, BasicBlock target) {
+        for (BasicBlock predecessor : target.getPredecessors()) {
+            if (predecessor != switchBlock && predecessor.getFromOffset() > switchBlock.getFromOffset()) {
+                for (SwitchCase other : switchBlock.getSwitchCases()) {
+                    if (predecessor.getToOffset() <= other.getOffset() && other.getOffset() < target.getFromOffset()) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
     private boolean reduceSwitchDeclaration(BitSet visited, BasicBlock basicBlock, BitSet jsrTargets) {
         SwitchCase defaultSC = null;
         int maxOffset = -1;
@@ -921,7 +936,11 @@ public abstract class ControlFlowGraphReducer {
 
         BasicBlock joinedBefore = joinedBeforeTheSwitch(basicBlock, lastSwitchCaseBasicBlock);
 
-        if (joinedBefore != null) {
+        // An earlier case can jump across another case to the default target.
+        // That target is the shared continuation inside the enclosing if.
+        boolean skipsCase = defaultSC != null && defaultSC.getBasicBlock() == end && end == lastSwitchCaseBasicBlock
+                && skipsIntermediateCase(basicBlock, end);
+        if (joinedBefore != null && !skipsCase) {
             end = joinedBefore;
         }
 

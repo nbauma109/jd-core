@@ -3438,6 +3438,11 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
             expression = new CastExpression(type, expression);
         }
 
+        if (!unique && type == TYPE_INT && TYPE_CHAR.equals(expression.getType())) {
+            // Retain the int overload when a char was widened in the bytecode.
+            expression = new CastExpression(TYPE_INT, expression);
+        }
+
         if (type == TYPE_BYTE) {
             if (expression.isIntegerConstantExpression()) {
                 expression = new CastExpression(TYPE_BYTE, expression);
@@ -4333,6 +4338,8 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
                     && methodInvocationExpression.getTypeParameters() != null
                     && methodInvocationExpression.getUnboundType() instanceof GenericType genericReturnType
                     && isMethodTypeParameter(methodInvocationExpression, genericReturnType)
+                    // (a raw receiver erases what the call returns: its caller infers nothing from it)
+                    && !isErasedByAReceiverWhichIsStillRaw(methodInvocationExpression)
                     && left.getTypeArguments() != null
                     && isJavaLangObject(right)
                     && !hasProperArgumentConstraint(methodInvocationExpression)) {
@@ -4544,6 +4551,22 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
             return new WildcardSuperTypeArgument(replaceMethodTypeParameters(wildcard.type(), methodTypeParameters));
         }
         return typeArguments;
+    }
+
+    /**
+     * @return true if a raw receiver erased what the call returns, and the variable or the expression which its chain of calls starts at is still
+     *         raw: a local may get its type arguments after the calls on it have been bound
+     */
+    private static boolean isErasedByAReceiverWhichIsStillRaw(ClassFileMethodInvocationExpression call) {
+        if (!call.isErasedByRawReceiver()) {
+            return false;
+        }
+        Expression root = call.getExpression();
+
+        while (root instanceof ClassFileMethodInvocationExpression receiver) {
+            root = receiver.getExpression();
+        }
+        return !(root.getType() instanceof ObjectType rootType) || rootType.getTypeArguments() == null;
     }
 
     private static boolean isMethodTypeParameter(ClassFileMethodInvocationExpression expression, GenericType type) {

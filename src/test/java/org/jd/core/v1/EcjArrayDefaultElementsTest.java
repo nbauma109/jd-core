@@ -114,7 +114,7 @@ public class EcjArrayDefaultElementsTest extends AbstractJdTest {
     @Test
     public void testJavacCompiledInitializers() throws Exception {
         InMemoryClassLoader original = new InMemoryClassLoader();
-        assertTrue(CompilerUtil.compileWithJavac("17", original, new InMemoryJavaSourceFileObject(NAME, SOURCE)));
+        assertEquals(List.of(), CompilerUtil.compileWithJavac("17", original, new InMemoryJavaSourceFileObject(NAME, SOURCE)));
 
         checkRoundTrip(original);
     }

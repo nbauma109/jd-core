@@ -554,17 +554,17 @@ public final class ControlFlowGraphLoopReducer {
             for (BasicBlock member : m) {
                 if (member.getType() == TYPE_CONDITIONAL_BRANCH && member != start) {
                     set.clear();
-                    if (recursiveForwardSearchLastLoopMemberIndexes(members, searchZoneIndexes, set, member.getNext(), end, true) && Collections.disjoint(set, afterTheLoop)) {
+                    if (recursiveForwardSearchLastLoopMemberIndexes(members, searchZoneIndexes, set, member.getNext(), end, true) && Collections.disjoint(set, afterTheLoop) && allPredecessorsAccountedFor(members, set)) {
                         members.addAll(set);
                     }
                     set.clear();
-                    if (recursiveForwardSearchLastLoopMemberIndexes(members, searchZoneIndexes, set, member.getBranch(), end, true) && Collections.disjoint(set, afterTheLoop)) {
+                    if (recursiveForwardSearchLastLoopMemberIndexes(members, searchZoneIndexes, set, member.getBranch(), end, true) && Collections.disjoint(set, afterTheLoop) && allPredecessorsAccountedFor(members, set)) {
                         members.addAll(set);
                     }
                 } else if (member.getType() == TYPE_SWITCH_DECLARATION) {
                     for (SwitchCase switchCase : member.getSwitchCases()) {
                         set.clear();
-                        if (recursiveForwardSearchLastLoopMemberIndexes(members, searchZoneIndexes, set, switchCase.getBasicBlock(), end, true) && Collections.disjoint(set, afterTheLoop)) {
+                        if (recursiveForwardSearchLastLoopMemberIndexes(members, searchZoneIndexes, set, switchCase.getBasicBlock(), end, true) && Collections.disjoint(set, afterTheLoop) && allPredecessorsAccountedFor(members, set)) {
                             members.addAll(set);
                         }
                     }

@@ -488,7 +488,7 @@ public class RawLocalTest extends AbstractJdTest {
                 """, 4);
     }
 
-    /** In the body of a lambda, a raw field stays raw, and neither the parameter of the lambda nor a generic local does */
+    /** In the body of a lambda, a raw field and a raw local stay raw, and the parameter of the lambda is not raw */
     @Test
     public void testChainsOfCallsInALambda() throws Exception {
         roundTrip("LambdaChains", """
@@ -498,6 +498,9 @@ public class RawLocalTest extends AbstractJdTest {
                     static class Box<T> {
                         T value;
                         Box<T> self() {
+                            return this;
+                        }
+                        Box<?> next() {
                             return this;
                         }
                         T get() {
@@ -514,14 +517,13 @@ public class RawLocalTest extends AbstractJdTest {
                         Function<Box<String>, String> onParameter = b -> b.self().self().get();
                         Supplier<String> onField = () -> (String) field.self().self().self().get();
                         Supplier<String> onLocal = () -> {
-                            Box<String> local = new Box<>();
-                            local.value = "cd";
-                            return local.self().self().get();
+                            Box local = field;
+                            return (String) local.next().self().next().get();
                         };
                         return onParameter.apply(box) + onField.get() + onLocal.get();
                     }
                 }
-                """, "ababcd");
+                """, "ababab");
     }
 
     /** A raw local which is declared alone and assigned afterwards: its calls do not give it type arguments */

@@ -148,6 +148,7 @@ public class RawLocalTest extends AbstractJdTest {
                 }
                 """, null)) {
             assertFalse(printed, printed.contains("Box<Object>"));
+            assertTrue(printed, printed.contains("Box<String> declared"));
         }
     }
 
@@ -418,5 +419,135 @@ public class RawLocalTest extends AbstractJdTest {
                     }
                 }
                 """, "null");
+    }
+
+    /** The parameter of a lambda has the erased type of its synthetic method, but it is not raw */
+    @Test
+    public void testLambdaParameterIsNotRaw() throws Exception {
+        roundTrip("LambdaReceivers", """
+                import java.util.ArrayList;
+                import java.util.List;
+                import java.util.function.Function;
+                public class LambdaReceivers {
+                    static class Box<T> {
+                        T value;
+                        Box<T> self() {
+                            return this;
+                        }
+                        Box<T> with(T t) {
+                            value = t;
+                            return this;
+                        }
+                        T get() {
+                            return value;
+                        }
+                    }
+                    static <X> int apply(X x, Function<X, Integer> f) {
+                        return f.apply(x);
+                    }
+                    public static Object run() {
+                        List<Box<String>> boxes = new ArrayList<>();
+                        boxes.add(new Box<String>().with("abc"));
+                        StringBuilder out = new StringBuilder();
+                        boxes.forEach(b -> out.append(b.self().get().length()));
+                        boxes.forEach(b -> out.append(b.self().self().get().length()));
+                        Box<Integer> number = new Box<Integer>().with(7);
+                        out.append(apply(number, b -> b.self().get().intValue() + b.self().self().get()));
+                        Function<Box<String>, String> f = b -> b.self().get().trim();
+                        out.append(f.apply(boxes.get(0)));
+                        return out.toString();
+                    }
+                }
+                """, "3314abc");
+    }
+
+    /** A parameter which the code declares raw stays raw: what its calls return needs the casts of the source */
+    @Test
+    public void testRawParameter() throws Exception {
+        roundTrip("RawParameter", """
+                public class RawParameter {
+                    static class Box<T> {
+                        T value;
+                        Box<T> self() {
+                            return this;
+                        }
+                        T get() {
+                            return value;
+                        }
+                    }
+                    @SuppressWarnings("rawtypes")
+                    static int length(Box raw) {
+                        return ((String) raw.self().get()).length() + ((String) raw.self().self().get()).length();
+                    }
+                    public static Object run() {
+                        Box<String> box = new Box<>();
+                        box.value = "ab";
+                        return length(box);
+                    }
+                }
+                """, 4);
+    }
+
+    /** In the body of a lambda, a raw field and a raw local stay raw, and the parameter of the lambda is not raw */
+    @Test
+    public void testChainsOfCallsInALambda() throws Exception {
+        roundTrip("LambdaChains", """
+                import java.util.function.Function;
+                import java.util.function.Supplier;
+                public class LambdaChains {
+                    static class Box<T> {
+                        T value;
+                        Box<T> self() {
+                            return this;
+                        }
+                        Box<?> next() {
+                            return this;
+                        }
+                        T get() {
+                            return value;
+                        }
+                    }
+                    @SuppressWarnings("rawtypes")
+                    static Box field;
+                    @SuppressWarnings({"rawtypes", "unchecked"})
+                    public static Object run() {
+                        Box<String> box = new Box<>();
+                        box.value = "ab";
+                        field = box;
+                        Function<Box<String>, String> onParameter = b -> b.self().self().get();
+                        Supplier<String> onField = () -> (String) field.self().self().self().get();
+                        Supplier<String> onLocal = () -> {
+                            Box local = field;
+                            return (String) local.next().self().next().get();
+                        };
+                        return onParameter.apply(box) + onField.get() + onLocal.get();
+                    }
+                }
+                """, "ababab");
+    }
+
+    /** A raw local which is declared alone and assigned afterwards: its calls do not give it type arguments */
+    @Test
+    public void testRawLocalAssignedAfterItsDeclaration() throws Exception {
+        for (String printed : roundTrip("LateAssignment", """
+                public class LateAssignment {
+                    static class Box<T> {
+                        Object last;
+                        void put(T t) {
+                            last = t;
+                        }
+                    }
+                    @SuppressWarnings({"rawtypes", "unchecked"})
+                    public static Object run() {
+                        Box raw;
+                        raw = new Box();
+                        raw.put("a");
+                        raw.put(Integer.valueOf(1));
+                        return raw.last;
+                    }
+                }
+                """, 1)) {
+            assertTrue(printed, printed.contains("Box raw"));
+        }
     }
 }

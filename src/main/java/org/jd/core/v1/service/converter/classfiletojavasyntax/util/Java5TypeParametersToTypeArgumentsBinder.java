@@ -93,6 +93,7 @@ import java.util.Set;
 import java.util.stream.StreamSupport;
 
 import static org.apache.bcel.Const.ACC_STATIC;
+import static org.apache.bcel.Const.ACC_SYNTHETIC;
 import static org.jd.core.v1.model.javasyntax.type.ObjectType.TYPE_OBJECT;
 import static org.jd.core.v1.model.javasyntax.type.ObjectType.TYPE_STRING;
 import static org.jd.core.v1.model.javasyntax.type.ObjectType.TYPE_UNDEFINED_OBJECT;
@@ -111,6 +112,8 @@ public final class Java5TypeParametersToTypeArgumentsBinder extends AbstractType
     private final TypeMaker typeMaker;
     private final String internalTypeName;
     private final boolean staticMethod;
+    /** true for the method of a lambda, among others: the types of its parameters are erased, though the source does not declare them raw */
+    private final boolean syntheticMethod;
     private final PopulateBindingsWithTypeArgumentVisitor populateBindingsWithTypeArgumentVisitor;
     private final Map<String, TypeArgument> contextualBindings;
     private final Map<String, BaseType> contextualTypeBounds;
@@ -125,6 +128,7 @@ public final class Java5TypeParametersToTypeArgumentsBinder extends AbstractType
         this.typeMaker = typeMaker;
         this.internalTypeName = internalTypeName;
         this.staticMethod = (comd.getFlags() & ACC_STATIC) != 0;
+        this.syntheticMethod = (comd.getFlags() & ACC_SYNTHETIC) != 0;
         this.populateBindingsWithTypeArgumentVisitor = new PopulateBindingsWithTypeArgumentVisitor(typeMaker);
         this.contextualBindings = comd.getBindings();
         this.contextualTypeBounds = comd.getTypeBounds();
@@ -794,12 +798,12 @@ public final class Java5TypeParametersToTypeArgumentsBinder extends AbstractType
         }
         Expression receiver = call.getExpression();
 
-        // a parameter does not start a chain: the one of a lambda has the erased type of its synthetic method, but it is not raw
-        return isRawInstanceOfGenericClass(receiver) && !isParameter(receiver) || isCallChainOnRawInstance(receiver);
+        // the parameter of a lambda does not start a chain: it has the erased type of its synthetic method, but it is not raw
+        return isRawInstanceOfGenericClass(receiver) && !isParameterOfSyntheticMethod(receiver) || isCallChainOnRawInstance(receiver);
     }
 
-    private static boolean isParameter(Expression expression) {
-        return expression instanceof ClassFileLocalVariableReferenceExpression local && local.getLocalVariable().getFromOffset() == 0;
+    private boolean isParameterOfSyntheticMethod(Expression expression) {
+        return syntheticMethod && expression instanceof ClassFileLocalVariableReferenceExpression local && local.getLocalVariable().getFromOffset() == 0;
     }
 
     /** @return the type arguments which the superclass gives to the class which an 'invokespecial' names, itself or one of its ancestors */

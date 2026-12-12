@@ -450,6 +450,7 @@ public class RawLocalTest extends AbstractJdTest {
                         boxes.add(new Box<String>().with("abc"));
                         StringBuilder out = new StringBuilder();
                         boxes.forEach(b -> out.append(b.self().get().length()));
+                        boxes.forEach(b -> out.append(b.self().self().get().length()));
                         Box<Integer> number = new Box<Integer>().with(7);
                         out.append(apply(number, b -> b.self().get().intValue() + b.self().self().get()));
                         Function<Box<String>, String> f = b -> b.self().get().trim();
@@ -457,7 +458,7 @@ public class RawLocalTest extends AbstractJdTest {
                         return out.toString();
                     }
                 }
-                """, "314abc");
+                """, "3314abc");
     }
 
     /** A parameter which the code declares raw stays raw: what its calls return needs the casts of the source */
@@ -485,6 +486,42 @@ public class RawLocalTest extends AbstractJdTest {
                     }
                 }
                 """, 4);
+    }
+
+    /** In the body of a lambda, a raw field stays raw, and neither the parameter of the lambda nor a generic local does */
+    @Test
+    public void testChainsOfCallsInALambda() throws Exception {
+        roundTrip("LambdaChains", """
+                import java.util.function.Function;
+                import java.util.function.Supplier;
+                public class LambdaChains {
+                    static class Box<T> {
+                        T value;
+                        Box<T> self() {
+                            return this;
+                        }
+                        T get() {
+                            return value;
+                        }
+                    }
+                    @SuppressWarnings("rawtypes")
+                    static Box field;
+                    @SuppressWarnings({"rawtypes", "unchecked"})
+                    public static Object run() {
+                        Box<String> box = new Box<>();
+                        box.value = "ab";
+                        field = box;
+                        Function<Box<String>, String> onParameter = b -> b.self().self().get();
+                        Supplier<String> onField = () -> (String) field.self().self().self().get();
+                        Supplier<String> onLocal = () -> {
+                            Box<String> local = new Box<>();
+                            local.value = "cd";
+                            return local.self().self().get();
+                        };
+                        return onParameter.apply(box) + onField.get() + onLocal.get();
+                    }
+                }
+                """, "ababcd");
     }
 
     /** A raw local which is declared alone and assigned afterwards: its calls do not give it type arguments */

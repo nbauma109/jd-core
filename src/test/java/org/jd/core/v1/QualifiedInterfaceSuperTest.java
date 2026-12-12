@@ -49,7 +49,8 @@ public class QualifiedInterfaceSuperTest extends AbstractJdTest {
                     }
                     static class C extends Base<Integer, Long> implements I<String, Double, Float> {
                         String call() {
-                            return "I:" + I.super.get();
+                            String s = I.super.get();
+                            return "I:" + s;
                         }
                     }
                     public static Object run() {
@@ -75,7 +76,8 @@ public class QualifiedInterfaceSuperTest extends AbstractJdTest {
                     }
                     static class C extends Base<Integer, Long> implements I<String> {
                         String call() {
-                            return "Base:" + super.get();
+                            Integer i = super.get();
+                            return "Base:" + i;
                         }
                     }
                     public static Object run() {
@@ -125,7 +127,9 @@ public class QualifiedInterfaceSuperTest extends AbstractJdTest {
                     }
                     static class C implements A<String>, B<Integer, Long> {
                         String call() {
-                            return "B:" + first() + B.super.second();
+                            String s = first();
+                            Long l = B.super.second();
+                            return "B:" + s + l;
                         }
                     }
                     public static Object run() {

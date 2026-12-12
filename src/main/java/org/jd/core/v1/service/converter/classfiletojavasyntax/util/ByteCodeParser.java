@@ -346,6 +346,7 @@ public class ByteCodeParser {
                 case IALOAD, LALOAD, FALOAD, DALOAD, AALOAD, BALOAD, CALOAD, SALOAD:
                     indexRef = stack.pop();
                     arrayRef = stack.pop();
+                    arrayRef = completeNewArray(statements, stack, arrayRef);
                     stack.push(new ArrayExpression(lineNumber, arrayRef, indexRef));
                     break;
                 case ISTORE, LSTORE, FSTORE, DSTORE:
@@ -391,13 +392,13 @@ public class ByteCodeParser {
                 case IASTORE, LASTORE, FASTORE, DASTORE, BASTORE, CASTORE, SASTORE:
                     valueRef = stack.pop();
                     indexRef = stack.pop();
-                    arrayRef = stack.pop();
+                    arrayRef = completeStoredArray(statements, stack, stack.pop());
                     createAssignment(statements, stack, lineNumber, new ArrayExpression(lineNumber, arrayRef, indexRef), valueRef, !isDuplicate(code, offset + 1));
                     break;
                 case AASTORE:
                     valueRef = stack.pop();
                     indexRef = stack.pop();
-                    arrayRef = stack.pop();
+                    arrayRef = completeStoredArray(statements, stack, stack.pop());
                     type1 = arrayRef.getType();
                     type2 = type1.createType(type1.getDimension()>0 ? type1.getDimension()-1 : 0);
                     typeParametersToTypeArgumentsBinder.bindParameterTypesWithArgumentTypes(type2, valueRef);
@@ -896,6 +897,7 @@ public class ByteCodeParser {
                         }
                     } else {
                         expression1 = stack.pop();
+                        expression1 = completeNewArray(statements, stack, expression1);
                         expression1 = withExplicitLineNumberOnly(cfg, expression1, lineNumber);
                         if (expression1 instanceof NewExpression newExpression && expression1.getType().isInnerObjectType() && !enclosingInstances.isEmpty()) {
                             Expression outerInstance = enclosingInstances.pop();
@@ -976,7 +978,8 @@ public class ByteCodeParser {
                     stack.push(new NewArray(lineNumber, type1, stack.pop()));
                     break;
                 case ARRAYLENGTH:
-                    stack.push(new LengthExpression(lineNumber, stack.pop()));
+                    arrayRef = completeNewArray(statements, stack, stack.pop());
+                    stack.push(new LengthExpression(lineNumber, arrayRef));
                     break;
                 case ATHROW:
                     statements.add(new ThrowStatement(stack.pop()));
@@ -1269,6 +1272,38 @@ public class ByteCodeParser {
                 Collections.reverse(parameters);
                 return parameters;
         }
+    }
+
+    /** Turns the element stores of an array which is used as an operand into its initializer, in the operand and in its copies left on the stack by a dup */
+    private static Expression completeNewArray(Statements statements, DefaultStack<Expression> stack, Expression array) {
+        if (array.isNewArray()) {
+            Expression initialized = NewArrayMaker.make(statements, array);
+
+            if (initialized != array) {
+                // DefaultStack.replace stops at the first other value, but a copy below an index is not at the top
+                List<Expression> copies = new ArrayList<>(stack.size());
+
+                while (!stack.isEmpty()) {
+                    Expression expression = stack.pop();
+                    copies.add(expression == array ? initialized : expression);
+                }
+                Collections.reverse(copies);
+                copies.forEach(stack::push);
+            }
+            return initialized;
+        }
+        return array;
+    }
+
+    /**
+     * Completes an array which is the target of a store, unless the store is an element of its initializer: the array of such a
+     * store is a duplicate, its original is still on the top of the stack.
+     */
+    private static Expression completeStoredArray(Statements statements, DefaultStack<Expression> stack, Expression array) {
+        if (stack.isEmpty() || stack.peek() != array) {
+            return completeNewArray(statements, stack, array);
+        }
+        return array;
     }
 
     private static Expression checkIfLastStatementIsAMultiAssignment(Statements statements, Expression parameter) {

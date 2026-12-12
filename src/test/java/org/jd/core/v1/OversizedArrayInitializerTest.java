@@ -46,6 +46,8 @@ public class OversizedArrayInitializerTest extends AbstractJdTest {
         boolean nested;
         /** the indices of the elements which are stored with 1, in the order of the stores */
         int[] storeIndices = { 0 };
+        /** the method returns the length of the array, which is read from the duplicate of it left by the stores */
+        boolean readLength;
         /** the length of the array of the array, when nested */
         int outerLength = 1;
 
@@ -81,11 +83,16 @@ public class OversizedArrayInitializerTest extends AbstractJdTest {
             if (nested) {
                 il.append(InstructionConst.AASTORE);
             }
-            il.append(InstructionConst.ARETURN);
+            if (readLength) {
+                il.append(InstructionConst.ARRAYLENGTH);
+                il.append(InstructionConst.IRETURN);
+            } else {
+                il.append(InstructionConst.ARETURN);
+            }
 
             Type[] arguments = variableLength && variableIndex ? new Type[] { Type.INT, Type.INT } : variableLength || variableIndex ? new Type[] { Type.INT } : Type.NO_ARGS;
             String[] names = variableLength && variableIndex ? new String[] { "length", "index" } : variableLength ? new String[] { "length" } : variableIndex ? new String[] { "index" } : new String[0];
-            MethodGen method = new MethodGen(Const.ACC_PUBLIC | Const.ACC_STATIC, nested ? new ArrayType(elementType, 2) : arrayType, arguments, names, "create", NAME.replace('/', '.'), il, cp);
+            MethodGen method = new MethodGen(Const.ACC_PUBLIC | Const.ACC_STATIC, readLength ? Type.INT : nested ? new ArrayType(elementType, 2) : arrayType, arguments, names, "create", NAME.replace('/', '.'), il, cp);
 
             method.setMaxStack();
             method.setMaxLocals();
@@ -257,6 +264,29 @@ public class OversizedArrayInitializerTest extends AbstractJdTest {
 
         assertTrue(printed, printed.length() < 2000);
         assertFalse(printed, printed.contains("{ 1,"));
+    }
+
+    @Test
+    public void testLengthOfASmallArrayIsReadFromAnInitializer() throws Exception {
+        Crafted crafted = crafted(3, 0);
+
+        crafted.readLength = true;
+
+        String printed = crafted.decompile(this);
+
+        assertTrue(printed, printed.contains("{ 1, 0, 0 }.length"));
+    }
+
+    @Test
+    public void testLengthOfAHugeArrayIsNotExpanded() throws Exception {
+        Crafted crafted = crafted(100_000_000, 0);
+
+        crafted.readLength = true;
+
+        String printed = crafted.decompile(this);
+
+        assertTrue(printed, printed.length() < 2000);
+        assertFalse(printed, printed.contains("{ 1, 0, 0"));
     }
 
     @Test

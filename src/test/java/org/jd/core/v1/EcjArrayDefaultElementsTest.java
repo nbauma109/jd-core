@@ -67,11 +67,29 @@ public class EcjArrayDefaultElementsTest extends AbstractJdTest {
 
             static String consumers() {
                 field = new int[] { 0, 4, 0 };
-                return length(new int[] { 1, 0, 0 }) + Arrays.toString(returned()) + Arrays.toString(field) + Arrays.toString(CONSTANTS)
+                return length(new int[] { 1, 0, 0 }) + new int[] { 1, 0 }.length + new int[] { 1, 0 }[1] + new int[] { 0, 7, 0 }[1] + (new int[] { 0, 5, 0 }[1] += 2)
+                + new int[] { 0, 6, 0 }[1]++
+                + Arrays.toString(new int[] { 3, 0 }.clone()) + Arrays.toString(returned()) + Arrays.toString(field) + Arrays.toString(CONSTANTS)
                         + Arrays.toString(new ArrayGaps().names) + String.format("%s %s %s", "q", null, null);
             }
 
-            static String filledLater() {
+            static int calls;
+
+    static int next() {
+        return ++calls;
+    }
+
+    static String storedIntoALiteral() {
+        calls = 0;
+        new int[] { next() }[0] = 2;
+        new String[] { "a" }[0] = "b";
+        int[][] nested = { new int[] { 1 } };
+        new int[][] { { next() } }[0][0] = 3;
+        int assigned = (new long[] { 0L, next() }[0] = 4L) > 3L ? 1 : 0;
+        return calls + Arrays.deepToString(nested) + assigned;
+    }
+
+    static String filledLater() {
                 int[] later = new int[4];
                 later[1] = 5;
                 long[] partly = new long[] { 0L, 8L, 0L };
@@ -80,7 +98,7 @@ public class EcjArrayDefaultElementsTest extends AbstractJdTest {
             }
 
             public static String run() {
-                return primitives(3) + references() + consumers() + filledLater();
+                return primitives(3) + references() + consumers() + filledLater() + storedIntoALiteral();
             }
         }
         """;

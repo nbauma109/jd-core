@@ -76,6 +76,22 @@ public class LabeledBlockSharedTailTest extends AbstractJdTest {
     }
 
     @Test
+    public void testBreakInTheElseBranch() throws Exception {
+        roundTrip("ElseBreak", inClass("ElseBreak", """
+                ops: {
+                    if (a) {
+                        s.append('a');
+                    } else {
+                        s.append('b');
+                        if (b) break ops;
+                    }
+                    s.append('c');
+                }
+                if (v) s.append('v'); else s.append('o');
+                """), "bco aco bo aco bcv acv bv acv ");
+    }
+
+    @Test
     public void testSeveralStatementsAfterTheBlock() throws Exception {
         roundTrip("StatementsAfter", inClass("StatementsAfter", """
                 ops: {

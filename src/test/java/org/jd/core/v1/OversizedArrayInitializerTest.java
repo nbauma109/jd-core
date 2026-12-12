@@ -19,6 +19,8 @@ import org.apache.bcel.generic.MethodGen;
 import org.apache.bcel.generic.PUSH;
 import org.apache.bcel.generic.Type;
 import org.jd.core.v1.api.loader.Loader;
+import org.jd.core.v1.compiler.CompilerUtil;
+import org.jd.core.v1.compiler.InMemoryJavaSourceFileObject;
 import org.jd.core.v1.printer.NoLineNumberPrinter;
 import org.junit.Test;
 
@@ -154,15 +156,24 @@ public class OversizedArrayInitializerTest extends AbstractJdTest {
 
     @Test
     public void testDefaultValuesOfEveryPrimitiveType() throws Exception {
-        for (Type type : new Type[] { Type.LONG, Type.FLOAT, Type.DOUBLE, Type.BOOLEAN, Type.BYTE, Type.SHORT, Type.CHAR }) {
-            Crafted crafted = crafted(3, 1);
+        assertInitializer(Type.LONG, "{ 0L, 1L, 0L }");
+        assertInitializer(Type.FLOAT, "{ 0.0F, 1.0F, 0.0F }");
+        assertInitializer(Type.DOUBLE, "{ 0.0D, 1.0D, 0.0D }");
+        assertInitializer(Type.BOOLEAN, "{ false, true, false }");
+        assertInitializer(Type.BYTE, "{ 0, 1, 0 }");
+        assertInitializer(Type.SHORT, "{ 0, 1, 0 }");
+        assertInitializer(Type.CHAR, "{ '\\000', '\\001', '\\000' }");
+    }
 
-            crafted.elementType = type;
+    private void assertInitializer(Type elementType, String initializer) throws Exception {
+        Crafted crafted = crafted(3, 1);
 
-            String printed = crafted.decompile(this);
+        crafted.elementType = elementType;
 
-            assertTrue(type + ": " + printed, Pattern.compile("\\{ (0L|0\\.0F|0\\.0D?|false|0|'\\\\000'), [^,]+, (0L|0\\.0F|0\\.0D?|false|0|'\\\\000') }").matcher(printed).find());
-        }
+        String printed = crafted.decompile(this);
+
+        assertTrue(printed, printed.contains(initializer));
+        assertTrue(printed, CompilerUtil.compile("17", new InMemoryJavaSourceFileObject(NAME, printed)));
     }
 
     @Test
@@ -192,8 +203,10 @@ public class OversizedArrayInitializerTest extends AbstractJdTest {
     public void testStoresInDecreasingOrderAreNotAnInitializer() throws Exception {
         String printed = crafted(3, 2, 1).decompile(this);
 
-        assertFalse(printed, printed.contains("{ 0, 1, 1 }"));
-        assertTrue(printed, printed.length() < 2000);
+        // no partial initializer: both stores stay statements
+        assertFalse(printed, printed.contains("{ 0,"));
+        assertTrue(printed, printed.contains("new int[3][2] = 1;"));
+        assertTrue(printed, printed.contains("new int[3][1] = 1;"));
     }
 
     @Test
@@ -211,8 +224,8 @@ public class OversizedArrayInitializerTest extends AbstractJdTest {
 
         String printed = crafted.decompile(this);
 
-        assertTrue(printed, printed.length() < 2000);
-        assertFalse(printed, printed.contains("{ 1, 0, 0"));
+        // the allocation keeps its length, and its store stays a statement
+        assertTrue(printed, printed.contains("new int[100000000][0] = 1;"));
     }
 
     @Test
@@ -280,7 +293,7 @@ public class OversizedArrayInitializerTest extends AbstractJdTest {
     public void testHugeArrayIsNotExpanded() throws Exception {
         String printed = crafted(100_000_000, 0).decompile(this);
 
-        assertTrue(printed, printed.length() < 2000);
-        assertFalse(printed, printed.contains("{ 1, 0, 0"));
+        // the allocation keeps its length, and its store stays a statement
+        assertTrue(printed, printed.contains("new int[100000000][0] = 1;"));
     }
 }

@@ -140,6 +140,17 @@ public class OversizedArrayInitializerTest extends AbstractJdTest {
         return crafted;
     }
 
+    /**
+     * The store into the new array stays a statement. jd-util parenthesizes the array creation since 1.3.24; before, it
+     * printed the two forms alike, and the downstream build of jd-util runs these tests with both.
+     */
+    private static void assertStoreInNewArray(String printed, int length, int index) {
+        String creation = "new int\\[" + length + "\\]";
+        String store = "(?:\\(" + creation + "\\)|" + creation + ")\\[" + index + "\\] = 1;";
+
+        assertTrue(printed, Pattern.compile(store).matcher(printed).find());
+    }
+
     @Test
     public void testSmallArrayIsAnInitializer() throws Exception {
         String printed = crafted(3, 0).decompile(this);
@@ -205,8 +216,8 @@ public class OversizedArrayInitializerTest extends AbstractJdTest {
 
         // no partial initializer: both stores stay statements
         assertFalse(printed, printed.contains("{ 0,"));
-        assertTrue(printed, printed.contains("new int[3][2] = 1;"));
-        assertTrue(printed, printed.contains("new int[3][1] = 1;"));
+        assertStoreInNewArray(printed, 3, 2);
+        assertStoreInNewArray(printed, 3, 1);
     }
 
     @Test
@@ -225,7 +236,7 @@ public class OversizedArrayInitializerTest extends AbstractJdTest {
         String printed = crafted.decompile(this);
 
         // the allocation keeps its length, and its store stays a statement
-        assertTrue(printed, printed.contains("new int[100000000][0] = 1;"));
+        assertStoreInNewArray(printed, 100000000, 0);
     }
 
     @Test
@@ -294,6 +305,6 @@ public class OversizedArrayInitializerTest extends AbstractJdTest {
         String printed = crafted(100_000_000, 0).decompile(this);
 
         // the allocation keeps its length, and its store stays a statement
-        assertTrue(printed, printed.contains("new int[100000000][0] = 1;"));
+        assertStoreInNewArray(printed, 100000000, 0);
     }
 }

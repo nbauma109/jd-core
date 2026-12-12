@@ -22,6 +22,8 @@ public class ClassFileMethodInvocationExpression extends MethodInvocationExpress
     private BaseType unboundParameterTypes;
     private Type unboundType;
     private boolean bound;
+    /** The receiver is raw: what the call returns is erased, whatever its caller expects */
+    private boolean erasedByRawReceiver;
     private Boolean varArgsOverride;
     private boolean anonymousCast;
     private String anonymousCastName;
@@ -47,6 +49,7 @@ public class ClassFileMethodInvocationExpression extends MethodInvocationExpress
         copy.unboundParameterTypes = unboundParameterTypes;
         copy.unboundType = unboundType;
         copy.bound = bound;
+        copy.erasedByRawReceiver = erasedByRawReceiver;
         copy.varArgsOverride = varArgsOverride;
         copy.anonymousCast = anonymousCast;
         copy.anonymousCastName = anonymousCastName;
@@ -65,6 +68,14 @@ public class ClassFileMethodInvocationExpression extends MethodInvocationExpress
 
     public void setParameterTypes(BaseType parameterTypes) {
         this.parameterTypes = parameterTypes;
+    }
+
+    public boolean isErasedByRawReceiver() {
+        return erasedByRawReceiver;
+    }
+
+    public void setErasedByRawReceiver(boolean erasedByRawReceiver) {
+        this.erasedByRawReceiver = erasedByRawReceiver;
     }
 
     public boolean isBound() {

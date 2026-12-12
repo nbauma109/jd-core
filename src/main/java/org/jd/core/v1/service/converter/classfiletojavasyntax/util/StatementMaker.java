@@ -404,12 +404,12 @@ public class StatementMaker {
                 condition = stack.pop();
                 backup = new DefaultStack<>(stack);
                 watchdog.check(basicBlock, basicBlock.getSub1());
-                exp1 = makeExpression(watchdog, basicBlock.getSub1(), statements, jumps);
+                exp1 = makeTernaryOperand(watchdog, basicBlock.getSub1(), statements, jumps);
                 if (stack.size() != backup.size()) {
                     stack.copy(backup);
                 }
                 watchdog.check(basicBlock, basicBlock.getSub2());
-                exp2 = makeExpression(watchdog, basicBlock.getSub2(), statements, jumps);
+                exp2 = makeTernaryOperand(watchdog, basicBlock.getSub2(), statements, jumps);
                 stack.push(parseTernaryOperator(basicBlock.getFirstLineNumber(), condition, exp1, exp2));
                 parseByteCode(basicBlock, statements);
                 break;
@@ -420,12 +420,12 @@ public class StatementMaker {
                 condition = stack.pop();
                 backup = new DefaultStack<>(stack);
                 watchdog.check(basicBlock, basicBlock.getSub1());
-                exp1 = makeExpression(watchdog, basicBlock.getSub1(), statements, jumps);
+                exp1 = makeTernaryOperand(watchdog, basicBlock.getSub1(), statements, jumps);
                 if (stack.size() != backup.size()) {
                     stack.copy(backup);
                 }
                 watchdog.check(basicBlock, basicBlock.getSub2());
-                exp2 = makeExpression(watchdog, basicBlock.getSub2(), statements, jumps);
+                exp2 = makeTernaryOperand(watchdog, basicBlock.getSub2(), statements, jumps);
                 stack.push(parseTernaryOperator(basicBlock.getFirstLineNumber(), condition, exp1, exp2));
                 watchdog.check(basicBlock, basicBlock.getNext());
                 makeStatements(watchdog, basicBlock.getNext(), statements, jumps);
@@ -1093,13 +1093,31 @@ public class StatementMaker {
         tryBlock.getExceptionHandlers().forEach(handler -> handlers.put(handler.getBasicBlock().getFromOffset(), handler.getInternalThrowableName()));
 
         return handlers.entrySet().stream().filter(handler -> handler.getValue() == null)
-                .anyMatch(handler -> Arrays.stream(code.getExceptionTable()).filter(entry -> handlers.containsKey(entry.getHandlerPC()))
-                        // the 'goto' (3 bytes) ends the range which the handler follows, or follows the range
-                        .anyMatch(entry -> jumpsOver(code.getCode(), entry.getEndPC() == handler.getKey() ? handler.getKey() - 3 : entry.getEndPC(), handler.getKey())));
+                .anyMatch(handler -> Arrays.stream(code.getExceptionTable()).anyMatch(entry -> exitsNormallyOverTheFinallyHandler(entry, handler.getKey(), handlers, code, tryBlock)));
+    }
+
+    /**
+     * @return true if the range of the exception table ends with the jump of the normal exit over the handler 'finally' (the cheap tests
+     *         come first: the table is scanned again only for a range whose handler is not one of the try)
+     */
+    private static boolean exitsNormallyOverTheFinallyHandler(CodeException entry, int handlerOffset, Map<Integer, String> handlers, Code code, BasicBlock tryBlock) {
+        // the 'goto' (3 bytes) ends the range which the handler follows, or follows the range
+        int jump = entry.getEndPC() == handlerOffset ? handlerOffset - 3 : entry.getEndPC();
+
+        if (!jumpsOver(code.getCode(), jump, handlerOffset)) {
+            return false;
+        }
+        if (handlers.containsKey(entry.getHandlerPC())) {
+            return true;
+        }
+        // The normal exit can be the goto of a nested protected range, while the enclosing range also covers the nested catch handlers.
+        return jump + (short) ((code.getCode()[jump + 1] & 255) << 8 | code.getCode()[jump + 2] & 255) == tryBlock.getNext().getFromOffset()
+                && Arrays.stream(code.getExceptionTable()).anyMatch(outer -> outer.getHandlerPC() == handlerOffset
+                        && outer.getStartPC() <= entry.getStartPC() && entry.getEndPC() <= outer.getEndPC());
     }
 
     private static boolean jumpsOver(byte[] code, int jump, int offset) {
-        return (code[jump] & 255) == GOTO && jump + (short) ((code[jump + 1] & 255) << 8 | code[jump + 2] & 255) > offset;
+        return jump >= 0 && jump + 2 < code.length && (code[jump] & 255) == GOTO && jump + (short) ((code[jump + 1] & 255) << 8 | code[jump + 2] & 255) > offset;
     }
 
     protected void parseTry(WatchDog watchdog, BasicBlock basicBlock, Statements statements, Statements jumps, boolean jsr, boolean eclipse) {
@@ -1833,6 +1851,20 @@ public class StatementMaker {
         }
     }
 
+    /** A store followed by a load of the same local in a ternary arm is an assignment
+     * expression in that arm, not an unconditional statement before the test. */
+    private Expression makeTernaryOperand(WatchDog watchdog, BasicBlock block, Statements statements, Statements jumps) {
+        int size = statements.size();
+        Expression operand = makeExpression(watchdog, block, statements, jumps);
+        if (statements.size() == size + 1 && operand instanceof ClassFileLocalVariableReferenceExpression reference
+                && isAssignmentTo(statements.getLast(), reference.getLocalVariable())) {
+            Expression assignment = statements.getLast().getExpression();
+            statements.removeLast();
+            return assignment;
+        }
+        return operand;
+    }
+
     protected Expression parseTernaryOperator(int lineNumber, Expression condition, Expression exp1, Expression exp2) {
         if (ObjectType.TYPE_CLASS.equals(exp1.getType()) && ObjectType.TYPE_CLASS.equals(exp2.getType()) && condition.isBinaryOperatorExpression() && condition.getLeftExpression().isFieldReferenceExpression() && condition.getRightExpression().isNullExpression()) {
             FieldReferenceExpression freCond = (FieldReferenceExpression) condition.getLeftExpression();
@@ -2078,8 +2110,8 @@ public class StatementMaker {
      * it is exactly the statement captured in {@link #labeledMergeTargets} while rendering) and to each break
      * site (also matched by object identity - the jump statements already sit exactly where they were
      * rendered), recording the full path (container list + index) to each. The deepest list that lies on all
-     * of those paths is the scope to wrap: replace its first {@code targetIndex} elements (where
-     * {@code targetIndex} is where the branch toward the target sits in that list) with a single
+     * of those paths is the scope to wrap: replace the elements from the earliest break site up to {@code targetIndex}
+     * (where {@code targetIndex} is the target in that list) with a single
      * {@link LabelStatement} wrapping them, leaving the target and anything after it unwrapped, continuing
      * immediately after the label's closing brace exactly as forward control flow requires.</p>
      */
@@ -2119,10 +2151,14 @@ public class StatementMaker {
             }
 
             if (allPrecedeTarget) {
-                List<Statement> prefix = new ArrayList<>(candidateList.subList(0, targetIndex));
-                candidateList.subList(0, targetIndex).clear();
+                int firstBreakIndex = targetIndex;
+                for (List<PathStep> breakPath : breakPaths) {
+                    firstBreakIndex = Math.min(firstBreakIndex, breakPath.get(depth).index());
+                }
+                List<Statement> prefix = new ArrayList<>(candidateList.subList(firstBreakIndex, targetIndex));
+                candidateList.subList(firstBreakIndex, targetIndex).clear();
                 BaseStatement labelBody = prefix.size() == 1 ? prefix.get(0) : new Statements(prefix);
-                candidateList.add(0, new LabelStatement(label, labelBody));
+                candidateList.add(firstBreakIndex, new LabelStatement(label, labelBody));
                 return true;
             }
         }

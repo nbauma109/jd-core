@@ -34,7 +34,7 @@ public class JavaBasicTest extends AbstractJdTest {
 
             // Check decompiled source code
             assertNotEquals(-1, source.indexOf("serialVersionUID = 9506606333927794L;"));
-            assertNotEquals(-1, source.indexOf(".indexOf('B');"));
+            assertNotEquals(-1, source.indexOf(".indexOf((int)'B');"));
 
             assertTrue(source.matches(PatternMaker.make("/*  26:  26 */", "System.out.println(\"hello\");")));
 

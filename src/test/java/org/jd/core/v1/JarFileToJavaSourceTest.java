@@ -84,9 +84,7 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
     @Test
     public void testCommonsIO() throws Exception {
         String version = pomVersion("commons-io", "commons-io");
-        // The tests of URIOrigin which get a page of a web site (http://google.com/), which answers 429 to the runners of the CI when they ask too often
-        ProjectLayout layout = new ProjectLayout(null, ProjectLayout.DEFAULT_SOURCE_DIRECTORY, false, "test", List.of("-Dtest=!URIOriginTest#testGetInputStrea*"));
-        testAtTag("https://github.com/apache/commons-io", "commons-io", "rel/commons-io-" + version, "commons-io", "commons-io", version, true, null, layout);
+        testAtTag("https://github.com/apache/commons-io", "commons-io", "rel/commons-io-" + version, "commons-io", "commons-io", version, true, null);
     }
 
     @Test
@@ -107,10 +105,7 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
     @Test
     public void testCommonsLang3() throws Exception {
         String version = classpathVersion(StringUtils.class);
-        // FastTimeZoneTest.testJavadocReflectsLenientBehavior searches the Javadoc in the source file, which the decompiler cannot restore
-        ProjectLayout layout = new ProjectLayout(null, ProjectLayout.DEFAULT_SOURCE_DIRECTORY, false, "test",
-                List.of("-Dtest=!FastTimeZoneTest#testJavadocReflectsLenientBehavior"));
-        testAtTag("https://github.com/apache/commons-lang", "commons-lang", "rel/commons-lang-" + version, "org.apache.commons", "commons-lang3", version, true, null, layout);
+        testAtTag("https://github.com/apache/commons-lang", "commons-lang", "rel/commons-lang-" + version, "org.apache.commons", "commons-lang3", version, true, null);
     }
 
     @Test
@@ -143,19 +138,13 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
     @Test
     public void testCommonsText() throws Exception {
         String version = pomVersion("org.apache.commons", "commons-text");
-        // One test of the entity arrays parses the lines of the source file, which carry the line numbers of the decompiler,
-        // and one test of the URL lookup gets a page of a web site, which the network of the runner does not always give
-        ProjectLayout layout = new ProjectLayout(null, ProjectLayout.DEFAULT_SOURCE_DIRECTORY, false, "test",
-                List.of("-Dtest=!EntityArraysTest#testForDuplicatedDeclaredMapKeys,!UrlStringLookupTest#testHttpScheme"));
-        testAtTag("https://github.com/apache/commons-text", "commons-text", "rel/commons-text-" + version, "org.apache.commons", "commons-text", version, true, null, layout);
+        testAtTag("https://github.com/apache/commons-text", "commons-text", "rel/commons-text-" + version, "org.apache.commons", "commons-text", version, true, null);
     }
 
     @Test
     public void testDiskLruCache() throws Exception {
         String version = pomVersion("com.jakewharton", "disklrucache");
-        // One test expects ThreadPoolExecutor.getTaskCount, which is documented as approximate, to be exact: the released jar gives it 2 instead of 1 too
-        ProjectLayout layout = new ProjectLayout(null, ProjectLayout.DEFAULT_SOURCE_DIRECTORY, false, "test", List.of("-Dtest=!DiskLruCacheTest#shrinkMaxSizeEvicts"));
-        testAtTag("https://github.com/JakeWharton/DiskLruCache", "DiskLruCache", "disklrucache-" + version, "com.jakewharton", "disklrucache", version, true, null, layout);
+        testAtTag("https://github.com/JakeWharton/DiskLruCache", "DiskLruCache", "disklrucache-" + version, "com.jakewharton", "disklrucache", version, true, null);
     }
 
     @Test
@@ -227,13 +216,17 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
     }
 
     @Test
+    public void testRSyntaxTextArea() throws Exception {
+        String version = pomVersion("com.fifesoft", "rsyntaxtextarea");
+        testAtTag("https://github.com/bobbylight/RSyntaxTextArea", "rsyntaxtextarea", version,
+                "com.fifesoft", "rsyntaxtextarea", version, true, findJavaHome(25), "RSyntaxTextArea");
+    }
+
+    @Test
     public void testScribe() throws Exception {
         // The library uses javax.xml.bind, which the JDK has no more after Java 8
         String version = pomVersion("org.scribe", "scribe");
-        // One test expects an order of the entries of a HashMap which the released jar does not give either
-        ProjectLayout layout = new ProjectLayout(null, ProjectLayout.DEFAULT_SOURCE_DIRECTORY, false, "test",
-                List.of("-Dtest=!HeaderExtractorTest#shouldExtractStandardHeader"));
-        testAtTag("https://github.com/scribejava/scribejava", "scribejava", version, "org.scribe", "scribe", version, true, findJava8Home(), layout);
+        testAtTag("https://github.com/scribejava/scribejava", "scribejava", version, "org.scribe", "scribe", version, true, findJava8Home());
     }
 
     @Test
@@ -247,36 +240,29 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
 
     @Test
     public void testLog4jApi() throws Exception {
-        testLog4j("api", List.of("log4j-api-java9"), List.of());
+        testLog4j("api", List.of("log4j-api-java9"));
     }
 
     @Test
     public void testLog4jCore() throws Exception {
-        // These tests fail with the original sources too on the JDK which builds Log4j (upstream runs them on Java 8): the JDK has no JavaScript engine,
-        // it does not open its internals to the tests which change them, and one test of the rollover depends on timing
-        testLog4j("core", List.of("log4j-api-java9", "log4j-core-java9"), List.of("**/PatternSelectorTest.java", "**/ScriptAppenderSelectorTest.java",
-                "**/RollingAppenderDirectCronTest.java", "**/ScriptConditionTest.java", "**/DefaultRouteScriptAppenderTest.java",
-                "**/RoutesScriptAppenderTest.java", "**/EnvironmentArbiterTest.java", "**/ScriptArbiterTest.java", "**/ResolverUtilCustomProtocolTest.java",
-                "**/ScriptFileFilterPropertiesTest.java", "**/ScriptFileFilterTest.java", "**/ScriptFilterTest.java", "**/ScriptRefFilterTest.java"));
+        testLog4j("core", List.of("log4j-api-java9", "log4j-core-java9"));
     }
 
     /**
      * @param module the module of Log4j which is rebuilt: its unit tests are in the sibling module '-test'
-     * @param java9Modules the modules whose classes for Java 9 the jars of the build contain, without which the tests fail on a recent JDK
-     * @param excludedTests the patterns of the test classes which are not run
+     * @param java9Modules the modules whose classes for Java 9 the jars of the build contain
      */
-    private void testLog4j(String module, List<String> java9Modules, List<String> excludedTests) throws Exception {
+    private void testLog4j(String module, List<String> java9Modules) throws Exception {
         String version = pomVersion("org.apache.logging.log4j", "log4j-core");
-        Path excludes = Paths.get("target", "log4j-" + module + "-excluded-tests.txt").toAbsolutePath();
-
-        Files.createDirectories(excludes.getParent());
-        Files.write(excludes, excludedTests);
-
-        // Maven runs at the root, where the modules are. 'env.CI' would make the tests run with a Java 8 toolchain.
+        // Explicitly activate the upstream profile for modern Java: CI's env.CI would otherwise suppress it.
+        // It supplies Nashorn and opens JDK internals used by upstream tests.
+        List<String> arguments = new ArrayList<>(List.of("-Denv.CI=false", "-pl",
+                String.join(",", java9Modules) + ",log4j-" + module + "-test", "-am"));
+        if ("core".equals(module)) {
+            arguments.add("-Pjava8-incompat-fixes");
+        }
         testAtTag("https://github.com/apache/logging-log4j2", "logging-log4j2", "rel/" + version, "org.apache.logging.log4j", "log4j-" + module, version, true, null,
-                new ProjectLayout("log4j-" + module, ProjectLayout.DEFAULT_SOURCE_DIRECTORY, true, "package",
-                        List.of("-Denv.CI=false", "-Dsurefire.excludesFile=" + excludes,
-                                "-pl", String.join(",", java9Modules) + ",log4j-" + module + "-test", "-am")));
+                new ProjectLayout("log4j-" + module, ProjectLayout.DEFAULT_SOURCE_DIRECTORY, true, "package", arguments));
     }
 
     /**
@@ -392,8 +378,8 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
             copyJarWithoutSignature(is, unsignedCore, entry -> true);
         }
 
-        // The compiler tests need Java 21
-        assertEquals(0, runMaven(buildDir.toFile(), findJavaHome(21), "test", List.of(
+        // Rebuilding the complete API requires Java 23 or newer; use the CI JDK 25.
+        assertEquals(0, runMaven(buildDir.toFile(), findJavaHome(25), "test", List.of(
                 "-Dtests.dir=" + new File(repositoryDir, "org.eclipse.jdt.core.tests.compiler"),
                 "-Dreleased.jar=" + releasedJar,
                 "-Djdtcore.unsigned.jar=" + unsignedCore,
@@ -433,6 +419,149 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
         }
     }
 
+    /** The upstream FontUtilTest changes Swing's global default font and leaves it italic for subsequent tests.
+     * Restore the previous value even when the assertion fails, so the suite is independent of class execution order. */
+    private static void restoreFontTestDefaults(Path projectDir) throws IOException {
+        Path test = projectDir.resolve("src/test/java/org/fife/ui/rtextarea/FontUtilTest.java");
+        if (Files.isRegularFile(test)) {
+            String source = Files.readString(test);
+            String original = "UIManager.put(FontUtil.DEFAULT_FONT_KEY, font);\n\t\tAssertions.assertEquals(font, FontUtil.getDefaultMonospacedFont());";
+            String replacement = """
+                    Object previous = UIManager.put(FontUtil.DEFAULT_FONT_KEY, font);
+                            try {
+                                Assertions.assertEquals(font, FontUtil.getDefaultMonospacedFont());
+                            } finally {
+                                UIManager.put(FontUtil.DEFAULT_FONT_KEY, previous);
+                            }""";
+            if (source.contains(original)) {
+                Files.writeString(test, source.replace(original, replacement));
+            }
+        }
+    }
+
+    /**
+     * 'testInsertBreakSpecialHandling' passes no event to the action, which then works on the text component which had the focus last, left by an
+     * earlier test. The test does not run on the event thread, where an insertion moves no caret: the action reads the line before the first one
+     * ('ArrayIndexOutOfBoundsException', also with the released jar). The test forgets the focused component first, which a component does when
+     * it is removed: its assertions are the upstream ones.
+     */
+    private static void forgetFocusedTextComponent(Path projectDir) throws IOException {
+        replaceTestAssertion(projectDir.resolve("src/test/java/org/fife/ui/rsyntaxtextarea/RSyntaxDocumentTest.java"),
+                "\tvoid testInsertBreakSpecialHandling() {\n\n",
+                "\tvoid testInsertBreakSpecialHandling() {\n\n\t\t// No text component has the focus, as in a new JVM: with no event, the action has nothing to work on\n\t\tRSyntaxTextArea focused = new RSyntaxTextArea();\n\t\tfor (java.awt.event.FocusListener listener : focused.getFocusListeners()) {\n\t\t\tlistener.focusGained(new java.awt.event.FocusEvent(focused, java.awt.event.FocusEvent.FOCUS_GAINED));\n\t\t}\n\t\tfocused.removeNotify();\n\n");
+    }
+
+    /** Keep the upstream network tests protocol-equivalent while removing their external service dependency. */
+    private static void configureLocalWebTests(Path projectDir, String repoName, LocalWebFixture fixture) throws IOException {
+        if ("commons-io".equals(repoName)) {
+            Path test = projectDir.resolve("src/test/java/org/apache/commons/io/build/URIOriginTest.java");
+            replaceTestAssertion(test, "http://1.1.1.1", fixture.ipUrl());
+            replaceTestAssertion(test, "http://google.com", fixture.httpUrl());
+            replaceTestAssertion(test, "https://apache.org", fixture.httpsUrl());
+        } else if ("commons-text".equals(repoName)) {
+            Path test = projectDir.resolve("src/test/java/org/apache/commons/text/lookup/UrlStringLookupTest.java");
+            replaceTestAssertion(test, "UTF-8:https://www.apache.org", "UTF-8:" + fixture.httpsUrl() + "/apache");
+            replaceTestAssertion(test, "UTF-8:https://www.google.com", "UTF-8:" + fixture.httpsUrl() + "/google");
+        }
+    }
+
+    /** Backport deterministic assertions to the legacy upstream releases; both original tests fail on released bytecode. */
+    private static void isolateLegacyTests(Path projectDir, String repoName) throws IOException {
+        if ("scribejava".equals(repoName)) {
+            // Backport of https://github.com/scribejava/scribejava/commit/8aa7913a (and of a0ea48fe): the expected header lists the entries of a
+            // HashMap in an order which no Java guarantees, and the released jar does not give it
+            replaceTestAssertion(projectDir.resolve("src/test/java/org/scribe/extractors/HeaderExtractorTest.java"),
+                    "    assertEquals(expected, header);",
+                    "    final String oauth = \"OAuth \";\n    final String callback = \"oauth_callback=\\\"http%3A%2F%2Fexample%2Fcallback\\\"\";\n    final String signature = \"oauth_signature=\\\"OAuth-Signature\\\"\";\n    final String key = \"oauth_consumer_key=\\\"AS%23%24%5E%2A%40%26\\\"\";\n    final String timestamp = \"oauth_timestamp=\\\"123456\\\"\";\n    assertTrue(header.startsWith(oauth));\n    assertTrue(header.contains(callback));\n    assertTrue(header.contains(signature));\n    assertTrue(header.contains(key));\n    assertTrue(header.contains(timestamp));\n    // Assert that header only contains the checked elements above and nothing else\n    assertEquals(\", , , \", header.replaceFirst(oauth, \"\").replaceFirst(callback, \"\").replaceFirst(signature, \"\")\n            .replaceFirst(key, \"\").replaceFirst(timestamp, \"\"));");
+        } else if ("DiskLruCache".equals(repoName)) {
+            replaceTestAssertion(projectDir.resolve("src/test/java/com/jakewharton/disklrucache/DiskLruCacheTest.java"),
+                    "    assertThat(cache.executorService.getTaskCount()).isEqualTo(1);\n    cache.executorService.purge();",
+                    "    // The task count is exact once the executor has terminated: the one cleanup which setMaxSize schedules.\n    cache.executorService.shutdown();\n    assertThat(cache.executorService.awaitTermination(10, java.util.concurrent.TimeUnit.SECONDS)).isTrue();\n    assertThat(cache.executorService.getTaskCount()).isEqualTo(1);\n    assertThat(cache.size()).isEqualTo(8);\n    assertAbsent(\"a\");\n    assertValue(\"b\", \"bb\", \"bbbb\");\n    assertValue(\"c\", \"c\", \"c\");");
+        }
+    }
+
+    /**
+     * Backport of https://github.com/apache/logging-log4j2/pull/3946, which is not in the release which is tested: a rollover which the cron
+     * schedule triggers after the last message rolls an empty file, which failed 'RollingAppenderDirectCronTest' on a loaded runner, and the
+     * listener could miss the first rollover. The test is the one of the branch '2.x' of Log4j: an empty file is not counted, and the three
+     * rollovers which hold messages are still required. One change is added to it: the failure of an assertion in the listener, which the branch
+     * lets escape to the scheduler (it is logged and a later rollover hides it), fails the test.
+     */
+    static void backportRolloverCronTest(Path projectDir) throws IOException {
+        if (!projectDir.endsWith("log4j-core")) {
+            return;
+        }
+        Path test = projectDir.resolveSibling(
+                "log4j-core-test/src/test/java/org/apache/logging/log4j/core/appender/rolling/RollingAppenderDirectCronTest.java");
+        replaceTestAssertion(test, """
+                        int msgNumber = 1;
+                        logger.debug("This is test message number {}.", msgNumber++);
+                        assertThat(loggingPath).isNotEmptyDirectory();
+                        final RolloverDelay delay = new RolloverDelay(app.getManager());
+                """, """
+                        final RolloverDelay delay = new RolloverDelay(app.getManager());
+                        int msgNumber = 1;
+                        logger.debug("This is test message number {}.", msgNumber++);
+                        assertThat(loggingPath).isNotEmptyDirectory();
+                """);
+        replaceTestAssertion(test, """
+                                waitAtMost(2, TimeUnit.SECONDS).untilAsserted(() -> {
+                                    final List<String> lines = Files.readAllLines(path);
+                                    assertThat(lines).isNotEmpty();
+                                    assertThat(lines.get(0)).startsWith(matcher.group(1));
+                                });
+                """, """
+                                final List<String> lines = Files.readAllLines(path);
+                                if (lines.isEmpty()) {
+                                    return;
+                                }
+                                assertThat(lines.get(0)).startsWith(matcher.group(1));
+                """);
+        replaceTestAssertion(test, "} catch (final Exception ex) {", "} catch (final Exception | AssertionError ex) {");
+    }
+
+    private static void replaceTestAssertion(Path test, String original, String replacement) throws IOException {
+        String source = Files.readString(test);
+        if (!source.contains(original)) {
+            throw new IOException("Unexpected upstream test source: " + test);
+        }
+        Files.writeString(test, source.replace(original, replacement));
+    }
+
+    /**
+     * These assertions inspect source-only information, not decompiled syntax. Preserve the original input as a text
+     * fixture outside the production source tree. EntityArraysTest still compares the original number of put calls
+     * with the size of the actual rebuilt maps; only its expected-value input changes.
+     */
+    private static void prepareSourceOnlyTestFixtures(Path projectDir, String repoName) throws IOException {
+        if ("commons-lang".equals(repoName)) {
+            preserveSourceFixture(projectDir, "org/apache/commons/lang3/time/FastTimeZone",
+                    "org/apache/commons/lang3/time/FastTimeZoneTest.java",
+                    "src/main/java/org/apache/commons/lang3/time/FastTimeZone.java",
+                    "src/test/resources/jd-core-source-fixture/org/apache/commons/lang3/time/FastTimeZone.java.txt");
+        } else if ("commons-text".equals(repoName)) {
+            preserveSourceFixture(projectDir, "org/apache/commons/text/translate/EntityArrays",
+                    "org/apache/commons/text/translate/EntityArraysTest.java",
+                    "\"src/main/java/\" + packageDirectory + \"/EntityArrays.java\"",
+                    "\"src/test/resources/jd-core-source-fixture/\" + packageDirectory + \"/EntityArrays.java.txt\"");
+        }
+    }
+
+    private static void preserveSourceFixture(Path projectDir, String productionClass, String testName,
+            String originalPathExpression, String fixturePathExpression) throws IOException {
+        Path test = projectDir.resolve("src/test/java").resolve(testName);
+        String testSource = Files.readString(test);
+        // Older releases may not yet have the source-only test.
+        if (!testSource.contains(originalPathExpression)) {
+            return;
+        }
+        Path fixture = projectDir.resolve("src/test/resources/jd-core-source-fixture")
+                .resolve(productionClass + ".java.txt");
+        Files.createDirectories(fixture.getParent());
+        Files.copy(projectDir.resolve("src/main/java").resolve(productionClass + ".java"), fixture);
+        Files.writeString(test, testSource.replace(originalPathExpression, fixturePathExpression));
+    }
+
     /** @return the root directory of the repository, extracted from its .zip file for the tag, or for the commit of a release which has no tag */
     private static File downloadRepository(String repo, String tag, File repoDir) throws IOException {
         File projectDir = null;
@@ -465,6 +594,18 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
         return projectDir;
     }
 
+    /** @return the modules which the arguments of Maven select with '-pl' */
+    private static List<String> requestedModules(List<String> arguments) {
+        List<String> modules = new ArrayList<>();
+
+        for (int i = 0; i < arguments.size() - 1; i++) {
+            if ("-pl".equals(arguments.get(i))) {
+                modules.addAll(List.of(arguments.get(i + 1).split(",")));
+            }
+        }
+        return modules;
+    }
+
     /** @return the exit code of Maven, run in the directory with the JDK 'javaHome', or with the current one if it is null */
     private static int runMaven(File directory, Path javaHome, String phase, List<String> arguments) throws IOException, InterruptedException {
         String mvnCommand = System.getProperty("os.name").toLowerCase().contains("win") ? "mvn.cmd" : "mvn";
@@ -476,7 +617,7 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
         command.add("--no-transfer-progress");
         if (javaHome == null) {
             command.add("-DargLine=--add-opens java.base/java.lang=ALL-UNNAMED --add-opens java.base/java.util=ALL-UNNAMED"
-                    + " --add-opens java.base/java.time=ALL-UNNAMED --add-opens java.base/java.time.chrono=ALL-UNNAMED"
+                    + " --add-opens java.base/java.net=ALL-UNNAMED --add-opens java.base/java.time=ALL-UNNAMED --add-opens java.base/java.time.chrono=ALL-UNNAMED"
                     + " --add-opens java.base/java.time.format=ALL-UNNAMED --add-opens java.base/java.time.temporal=ALL-UNNAMED"
                     + " --add-opens java.base/java.time.zone=ALL-UNNAMED --add-opens java.base/java.util.concurrent.atomic=ALL-UNNAMED");
         }
@@ -509,8 +650,12 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
         if (outputForwardError.get() != null) {
             throw outputForwardError.get();
         }
+        if (exitCode == 0) {
+            UpstreamTestReports.verifyExecutedTests(directory.toPath(), requestedModules(arguments));
+        }
         return exitCode;
     }
+
 
     /**
      * The repository at the tag has source files which are not in the released jar (the jar is built from only a part of the sources). This method
@@ -710,6 +855,21 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
                 projectDir = new File(projectDir, layout.moduleDir());
             }
 
+            // RSyntaxTextArea uses Gradle; build its released classes and upstream tests with Maven.
+            Path replacementPom = Paths.get("src", "test", "resources", repoName, "pom.xml");
+            if (Files.isRegularFile(replacementPom)) {
+                Files.copy(replacementPom, projectDir.toPath().resolve("pom.xml"));
+                // The 4.0.2 tag has this package-private class in a file with different capitalization.
+                Path sourceDir = projectDir.toPath().resolve(layout.sourceDirectory());
+                Path rtf = sourceDir.resolve("org/fife/ui/rsyntaxtextarea/RTfToText.java");
+                Path canonical = rtf.resolveSibling("RtfToText.java");
+                if (Files.exists(rtf) && !Files.exists(canonical)) {
+                    Files.move(rtf, canonical);
+                }
+                restoreFontTestDefaults(projectDir.toPath());
+                forgetFocusedTextComponent(projectDir.toPath());
+            }
+
             // Some projects generate part of their sources from templates (e.g. gson's GsonBuildConfig): the
             // decompiled class replaces the generated one, which would otherwise be a duplicate class
             File templatesDir = new File(projectDir, "src/main/java-templates");
@@ -727,7 +887,11 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
             ZipLoader loader = new ZipLoader(is);
 
             if (projectDir != null && runUnitTests) {
-                deleteSourcesOfTheClassesOfTheJar(Paths.get(projectDir.getPath(), layout.sourceDirectory()), loader.getMap().keySet());
+                Path sourceDirectory = Paths.get(projectDir.getPath(), layout.sourceDirectory());
+                prepareSourceOnlyTestFixtures(projectDir.toPath(), repoName);
+                isolateLegacyTests(projectDir.toPath(), repoName);
+                backportRolloverCronTest(projectDir.toPath());
+                deleteSourcesOfTheClassesOfTheJar(sourceDirectory, loader.getMap().keySet());
             }
 
             CounterPrinter printer = new CounterPrinter();
@@ -818,15 +982,21 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
                 // which every such library's own pre-8 syntax already compiles under unchanged.
                 raiseObsoleteCompilerLevel(Paths.get(projectDir.getPath(), "pom.xml"));
                 useStandardCompiler(Paths.get(projectDir.getPath(), "pom.xml"));
-                if (layout.moduleDir() != null) {
+                if (layout.moduleDir() != null && !"rsyntaxtextarea".equals(repoName)) {
                     relaxInheritedCompilerChecks(Paths.get(projectDir.getPath(), "pom.xml"));
                 }
 
-                // Compile and run tests
-                int exitCode = runMaven(layout.runFromRepositoryRoot() ? repositoryDir : projectDir, testJavaHome, layout.mavenPhase(), layout.mavenArguments());
-
-                // Check result
-                assertEquals(0, exitCode);
+                // Use real loopback HTTP and HTTPS endpoints rather than suppressing network-dependent tests.
+                boolean needsWebFixture = "commons-io".equals(repoName) || "commons-text".equals(repoName);
+                try (LocalWebFixture fixture = needsWebFixture ? new LocalWebFixture(projectDir.toPath().resolve("target/jd-core-web-fixture")) : null) {
+                    List<String> arguments = new ArrayList<>(layout.mavenArguments());
+                    if (fixture != null) {
+                        configureLocalWebTests(projectDir.toPath(), repoName, fixture);
+                        arguments.addAll(fixture.mavenArguments());
+                    }
+                    int exitCode = runMaven(layout.runFromRepositoryRoot() ? repositoryDir : projectDir, testJavaHome, layout.mavenPhase(), arguments);
+                    assertEquals(0, exitCode);
+                }
             }
 
             long time9 = System.currentTimeMillis();

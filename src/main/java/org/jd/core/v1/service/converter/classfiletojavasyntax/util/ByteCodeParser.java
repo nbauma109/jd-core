@@ -1591,7 +1591,11 @@ public class ByteCodeParser {
 
     private void parsePUT(Statements statements, DefaultStack<Expression> stack, int lineNumber, FieldReferenceExpression fr, Expression valueRef) {
         if (valueRef.isNewArray()) {
+            Expression oldValueRef = valueRef;
             valueRef = NewArrayMaker.make(statements, valueRef);
+            if (oldValueRef != valueRef) {
+                stack.replace(oldValueRef, valueRef);
+            }
         }
 
         // javac narrows a boolean compound-assignment's int result with i2b (there is no dedicated
@@ -3086,6 +3090,13 @@ public class ByteCodeParser {
             String internalName = expression.getType().getInternalName();
 
             if (!ot.getInternalName().equals(internalName)) {
+                if (specialInvocation) {
+                    // invokespecial bypasses virtual dispatch even when this class does not override the method.
+                    if (Arrays.asList(bodyDeclaration.getClassFile().getInterfaceTypeNames()).contains(ot.getInternalName())) {
+                        return new QualifiedSuperExpression(expression.getLineNumber(), ot);
+                    }
+                    return new SuperExpression(expression.getLineNumber(), expression.getType());
+                }
                 memberVisitor.init(name, descriptor);
 
                 for (ClassFileConstructorOrMethodDeclaration member : bodyDeclaration.getMethodDeclarations()) {
@@ -3102,7 +3113,7 @@ public class ByteCodeParser {
                 // An overload with the same name in this class can obscure the intended inherited call.
                 // Object.toString() is the exception: it is virtual and frequently used deliberately so an
                 // overriding implementation on the runtime type is dispatched (e.g. AbstractPartial).
-                if (specialInvocation || (!TYPE_OBJECT.rawEquals(ot) || !"toString".equals(name) || !"()Ljava/lang/String;".equals(descriptor))) {
+                if (!TYPE_OBJECT.rawEquals(ot) || !"toString".equals(name) || !"()Ljava/lang/String;".equals(descriptor)) {
                     memberVisitor.init(name, null);
 
                     for (ClassFileConstructorOrMethodDeclaration member : bodyDeclaration.getMethodDeclarations()) {

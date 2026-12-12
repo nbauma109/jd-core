@@ -7,6 +7,8 @@
 package org.jd.core.v1.service.converter.classfiletojavasyntax.visitor;
 
 import org.jd.core.v1.model.javasyntax.expression.BooleanExpression;
+import org.jd.core.v1.model.javasyntax.expression.Expression;
+import org.jd.core.v1.service.converter.classfiletojavasyntax.model.javasyntax.expression.ClassFileLocalVariableReferenceExpression;
 import org.jd.core.v1.model.javasyntax.statement.AssertStatement;
 import org.jd.core.v1.model.javasyntax.statement.BaseStatement;
 import org.jd.core.v1.model.javasyntax.statement.BreakStatement;
@@ -146,10 +148,31 @@ public class RemoveFinallyStatementsVisitor implements StatementVisitor {
                 int end = i + 1 + tryStatement.getFinallyStatements().size();
 
                 if (end <= statements.size()) {
+                    // The normal-path copy owns the locals visible after the try.
+                    // The exceptional copy can use different slots for the same source variables.
+                    if (tryStatement.getFinallyStatements() instanceof Statements finallyStatements
+                            && hasDifferentAssignmentLocal(finallyStatements, statements.subList(i + 1, end))) {
+                        finallyStatements.clear();
+                        finallyStatements.addAll(statements.subList(i + 1, end));
+                    }
                     statements.subList(i + 1, end).clear();
                 }
             }
         }
+    }
+
+    private static boolean hasDifferentAssignmentLocal(Statements handler, List<Statement> normal) {
+        for (int i = 0; i < handler.size(); i++) {
+            Expression a = handler.get(i).getExpression();
+            Expression b = normal.get(i).getExpression();
+            if (a != null && b != null && "=".equals(a.getOperator()) && "=".equals(b.getOperator())
+                    && a.getLeftExpression() instanceof ClassFileLocalVariableReferenceExpression left
+                    && b.getLeftExpression() instanceof ClassFileLocalVariableReferenceExpression right
+                    && left.getLocalVariable() != right.getLocalVariable()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean endsAbruptly(BaseStatement statement) {

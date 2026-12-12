@@ -392,13 +392,13 @@ public class ByteCodeParser {
                 case IASTORE, LASTORE, FASTORE, DASTORE, BASTORE, CASTORE, SASTORE:
                     valueRef = stack.pop();
                     indexRef = stack.pop();
-                    arrayRef = stack.pop();
+                    arrayRef = completeStoredArray(statements, stack, stack.pop());
                     createAssignment(statements, stack, lineNumber, new ArrayExpression(lineNumber, arrayRef, indexRef), valueRef, !isDuplicate(code, offset + 1));
                     break;
                 case AASTORE:
                     valueRef = stack.pop();
                     indexRef = stack.pop();
-                    arrayRef = stack.pop();
+                    arrayRef = completeStoredArray(statements, stack, stack.pop());
                     type1 = arrayRef.getType();
                     type2 = type1.createType(type1.getDimension()>0 ? type1.getDimension()-1 : 0);
                     typeParametersToTypeArgumentsBinder.bindParameterTypesWithArgumentTypes(type2, valueRef);
@@ -1291,6 +1291,17 @@ public class ByteCodeParser {
                 copies.forEach(stack::push);
             }
             return initialized;
+        }
+        return array;
+    }
+
+    /**
+     * Completes an array which is the target of a store, unless the store is an element of its initializer: the array of such a
+     * store is a duplicate, its original is still on the top of the stack.
+     */
+    private static Expression completeStoredArray(Statements statements, DefaultStack<Expression> stack, Expression array) {
+        if (stack.isEmpty() || stack.peek() != array) {
+            return completeNewArray(statements, stack, array);
         }
         return array;
     }

@@ -46,12 +46,37 @@ public final class NewArrayMaker {
         if (! statements.isEmpty() && isInitializable(newArray)) {
             Expression ae = statements.getLast().getExpression().getLeftExpression();
 
-            if (ae.getExpression() == newArray && isIndexBelow(ae, getLength(newArray))) {
+            if (ae.getExpression() == newArray && hasIncreasingStores(statements, newArray)) {
                 return new NewInitializedArray(newArray.getLineNumber(), newArray.getType(), createVariableInitializer(statements.listIterator(statements.size()), newArray));
             }
         }
 
         return newArray;
+    }
+
+    /**
+     * Whether every store into the array can be read into its initializer: reading only the last ones would lose the others, so
+     * the array is left as it is when the index of one of them is not below the one of the store after it
+     */
+    private static boolean hasIncreasingStores(Statements statements, Expression newArray) {
+        ListIterator<Statement> li = statements.listIterator(statements.size());
+        int limit = getLength(newArray);
+
+        while (li.hasPrevious()) {
+            Expression left = li.previous().getExpression().getLeftExpression();
+
+            if (left.getExpression() == newArray) {
+                if (!isIndexBelow(left, limit)) {
+                    return false;
+                }
+                limit = left.getIndex().getIntegerValue();
+            } else if (!left.isArrayExpression() || !left.getExpression().isNewArray()) {
+                // neither an element of this initializer nor one of a nested initializer
+                break;
+            }
+        }
+
+        return true;
     }
 
     private static ArrayVariableInitializer createVariableInitializer(ListIterator<Statement> li, Expression newArray) {

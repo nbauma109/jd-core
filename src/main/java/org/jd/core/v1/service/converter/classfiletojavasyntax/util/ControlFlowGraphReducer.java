@@ -203,6 +203,18 @@ public abstract class ControlFlowGraphReducer {
         boolean stubbed = false;
 
         for (BasicBlock skipping : new ArrayList<>(tail.getPredecessors())) {
+            // a condition which leaves by one edge to the merge and by the other over it: 'if (b) break label;'
+            if (skipping.matchType(TYPE_CONDITIONAL_BRANCH) && merge.getPredecessors().contains(skipping)
+                    && merge.getPredecessors().stream().anyMatch(predecessor -> predecessor.matchType(TYPE_STATEMENTS))) {
+                BasicBlock stub = cfg.newJumpBasicBlock(skipping, tail);
+
+                if (skipping.getNext() == tail) {
+                    skipping.setNext(stub);
+                } else {
+                    skipping.setBranch(stub);
+                }
+                stubbed = true;
+            }
             if (skipping != merge && skipping.matchType(TYPE_STATEMENTS) && skipping.getNext() == tail
                     && skipping.getFromOffset() < merge.getFromOffset() && !merge.getPredecessors().contains(skipping)) {
                 skipping.setNext(cfg.newJumpBasicBlock(skipping, tail));

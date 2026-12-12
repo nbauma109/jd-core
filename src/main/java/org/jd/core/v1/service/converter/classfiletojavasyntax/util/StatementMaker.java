@@ -2069,7 +2069,15 @@ public class StatementMaker {
         }
     }
 
-    private static void useThrowFallback(List<ClassFileBreakContinueStatement> jumps) {
+    /** true once a jump could not be written as a 'break' and was replaced by 'throw null' */
+    private boolean unresolvedJumps;
+
+    public boolean hasUnresolvedJumps() {
+        return unresolvedJumps;
+    }
+
+    private void useThrowFallback(List<ClassFileBreakContinueStatement> jumps) {
+        unresolvedJumps = true;
         for (ClassFileBreakContinueStatement jump : jumps) {
             jump.setStatement(new ThrowStatement(new NullExpression(ObjectType.TYPE_THROWABLE)));
         }

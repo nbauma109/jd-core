@@ -125,6 +125,10 @@ public class CreateInstructionsVisitor extends AbstractJavaSyntaxVisitor {
             List<ControlFlowGraphReducer> preferredReducers = ControlFlowGraphReducer.getPreferredReducers();
 
             boolean reduced = false;
+            // the first result which needs 'throw null' for a jump: kept if no later reducer does better
+            Statements unresolved = null;
+            LocalVariableMaker unresolvedLocalVariableMaker = null;
+
             for (ControlFlowGraphReducer controlFlowGraphReducer : preferredReducers) {
                 try {
                     controlFlowGraphReducer.setInstanceOfPatterns(InstanceOfPatternBinding.isSupportedBy(classFile.getMajorVersion()));
@@ -139,7 +143,17 @@ public class CreateInstructionsVisitor extends AbstractJavaSyntaxVisitor {
 
                         reduced = true;
 
-                        break;
+                        if (!statementMaker.hasUnresolvedJumps()) {
+                            unresolved = null;
+                            break;
+                        }
+                        if (unresolved == null) {
+                            unresolved = (Statements) comd.getStatements();
+                            unresolvedLocalVariableMaker = localVariableMaker;
+                        }
+                        comd.setStatements(null);
+                        localVariableMaker = new LocalVariableMaker(typeMaker, comd, constructor);
+                        statementMaker = new StatementMaker(typeMaker, localVariableMaker, comd);
                     }
                 } catch (Exception | StackOverflowError e) {
                     assert ExceptionUtil.printStackTrace(e);
@@ -147,6 +161,10 @@ public class CreateInstructionsVisitor extends AbstractJavaSyntaxVisitor {
                     localVariableMaker = new LocalVariableMaker(typeMaker, comd, constructor);
                     statementMaker = new StatementMaker(typeMaker, localVariableMaker, comd);
                 }
+            }
+            if (unresolved != null) {
+                comd.setStatements(unresolved);
+                localVariableMaker = unresolvedLocalVariableMaker;
             }
             if (!reduced) {
                 System.err.println("Could not reduce control flow graph in method " + method.getName() + method.getSignature() + " from class " + classFile.getInternalTypeName());

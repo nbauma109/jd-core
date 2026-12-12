@@ -2064,9 +2064,17 @@ public class StatementMaker {
 
         for (Entry<Integer, List<ClassFileBreakContinueStatement>> entry : targets) {
             if (!resolveOneOffset(statements, jumps, entry)) {
+                unresolvedJumps = true;
                 useThrowFallback(entry.getValue());
             }
         }
+    }
+
+    /** true once a jump could not be written as a 'break' and was replaced by 'throw null' */
+    private boolean unresolvedJumps;
+
+    public boolean hasUnresolvedJumps() {
+        return unresolvedJumps;
     }
 
     private static void useThrowFallback(List<ClassFileBreakContinueStatement> jumps) {

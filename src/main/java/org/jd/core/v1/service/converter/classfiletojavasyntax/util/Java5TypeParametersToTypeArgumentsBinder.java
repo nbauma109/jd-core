@@ -1195,7 +1195,7 @@ public final class Java5TypeParametersToTypeArgumentsBinder extends AbstractType
                 // The arguments of a call do not tell the type arguments of a local which the class file does not declare: it is raw
                 // (a later value of another type would need them to change, with everything which was bound with them). What the call
                 // returns can: 'Class c = it.next()', unless a type variable has a bound which a cast cannot tell is respected.
-                if (!(isRawLocalWithoutTypeArguments(exp) && (hasTypeVariable(mie.getUnboundParameterTypes()) || hasBoundedTypeParameter(mie.getInternalTypeName())))) {
+                if ((!isRawLocalWithoutTypeArguments(exp) || (!hasTypeVariable(mie.getUnboundParameterTypes()) && !hasBoundedTypeParameter(mie.getInternalTypeName())))) {
                     exp.accept(this);
                 }
                 bindParameters(parameterTypes, parameters);

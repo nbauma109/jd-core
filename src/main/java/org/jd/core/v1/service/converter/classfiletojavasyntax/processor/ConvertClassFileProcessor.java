@@ -193,8 +193,7 @@ public class ConvertClassFileProcessor {
 
     private static ObjectType accessibleInnerSuperType(
             TypeMaker parser, ClassFile classFile, ClassFileBodyDeclaration outerBody, ObjectType superType, Loader loader) {
-        if (loader == null || outerBody == null || !(superType instanceof InnerObjectType innerSuper)
-                || innerSuper.getOuterType() == null) {
+        if (outerBody == null || !(superType instanceof InnerObjectType innerSuper)) {
             return superType;
         }
         ObjectType outerType = innerSuper.getOuterType();

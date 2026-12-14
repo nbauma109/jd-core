@@ -57,4 +57,29 @@ public class WildcardConstructorTypeArgumentTest {
         assertFalse(decompiled, decompiled.contains("new InstantiateFactory<?>"));
         assertTrue(decompiled, CompilerUtil.compile("1.8", new InMemoryJavaSourceFileObject(name, decompiled)));
     }
+
+    @Test
+    public void testNestedCapturedTypeVariableInConstructorArgument() throws Exception {
+        String name = "NestedWildcardBoxSample";
+        String source = """
+                import java.util.List;
+                public class NestedWildcardBoxSample {
+                    public static class Box<E> {
+                        public Box(Class<E> cls) {}
+                    }
+                    public static <T> Box<List<T>> create(Class<? extends List<T>> cls) {
+                        return new Box<List<T>>((Class<List<T>>) cls);
+                    }
+                }
+                """;
+        InMemoryClassLoader original = new InMemoryClassLoader();
+        assertEquals(List.of(), CompilerUtil.compileWithJavac("1.8", original, new InMemoryJavaSourceFileObject(name, source)));
+
+        PlainTextPrinter printer = new PlainTextPrinter();
+        new ClassFileToJavaSourceDecompiler().decompile(original, printer, name, Map.of());
+        String decompiled = printer.toString();
+
+        assertFalse(decompiled, decompiled.contains("new Box<?>"));
+        assertTrue(decompiled, CompilerUtil.compile("1.8", new InMemoryJavaSourceFileObject(name, decompiled)));
+    }
 }

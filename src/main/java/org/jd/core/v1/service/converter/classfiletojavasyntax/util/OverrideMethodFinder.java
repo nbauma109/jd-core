@@ -40,6 +40,8 @@ public final class OverrideMethodFinder {
     private static final int CLASS_MAJOR_OFFSET = 44;
     private static final int MIN_CT_SYM_FEATURE = 8;
     private static final Path CT_SYM_PATH = Path.of(System.getProperty("java.home"), "lib", "ct.sym");
+    private static final List<String> JDK_PREFIXES = List.of(
+            "java/", "javax/", "jdk/", "sun/", "com/sun/", "org/ietf/", "org/omg/", "org/w3c/", "org/xml/");
     private static final Map<Character, Map<String, String>> CT_SYM_INDEX = new ConcurrentHashMap<>();
     private final Loader loader;
     private final Loader classPathLoader = new ClassPathLoader();
@@ -106,16 +108,9 @@ public final class OverrideMethodFinder {
                     return index(new ClassParser(new ByteArrayInputStream(bytes), name).parse());
                 }
             } else if (targetRelease > 0 && isJdkType(name)) {
-                byte[] bytes = loadFromCtSym(name, targetRelease);
+                byte[] bytes = loadFromCtSym(CT_SYM_PATH, name, targetRelease);
                 if (bytes != null) {
                     return index(new ClassParser(new ByteArrayInputStream(bytes), name).parse());
-                }
-                if (!Files.isRegularFile(CT_SYM_PATH) && "java/lang/Object".equals(name)
-                        && classPathLoader.canLoad(name)) {
-                    byte[] objBytes = classPathLoader.load(name);
-                    if (objBytes != null) {
-                        return index(new ClassParser(new ByteArrayInputStream(objBytes), name).parse());
-                    }
                 }
                 return new ParentMethods(null, List.of(), List.of());
             } else if (classPathLoader.canLoad(name)) {
@@ -139,29 +134,23 @@ public final class OverrideMethodFinder {
         return Math.max(MIN_CT_SYM_FEATURE, ownerFeature);
     }
 
-    private static boolean isJdkType(String internalName) {
-        return internalName.startsWith("java/")
-                || internalName.startsWith("javax/")
-                || internalName.startsWith("jdk/")
-                || internalName.startsWith("sun/")
-                || internalName.startsWith("com/sun/")
-                || internalName.startsWith("org/ietf/")
-                || internalName.startsWith("org/omg/")
-                || internalName.startsWith("org/w3c/")
-                || internalName.startsWith("org/xml/");
+    public static boolean isJdkType(String internalName) {
+        return JDK_PREFIXES.stream().anyMatch(internalName::startsWith);
     }
 
-    private static byte[] loadFromCtSym(String internalName, int targetRelease) throws IOException {
-        if (!Files.isRegularFile(CT_SYM_PATH) || targetRelease < MIN_CT_SYM_FEATURE || targetRelease > 35) {
+    public static byte[] loadFromCtSym(Path ctSymPath, String internalName, int targetRelease) throws IOException {
+        if (!Files.isRegularFile(ctSymPath) || targetRelease < MIN_CT_SYM_FEATURE || targetRelease > 35) {
             return null;
         }
         char releaseChar = Character.toUpperCase(Character.forDigit(targetRelease, 36));
-        Map<String, String> entries = CT_SYM_INDEX.computeIfAbsent(releaseChar, OverrideMethodFinder::indexCtSym);
+        Map<String, String> entries = ctSymPath.equals(CT_SYM_PATH)
+                ? CT_SYM_INDEX.computeIfAbsent(releaseChar, r -> indexCtSym(ctSymPath, r))
+                : indexCtSym(ctSymPath, releaseChar);
         String entryName = entries.get(internalName);
         if (entryName == null) {
             return null;
         }
-        try (ZipFile zip = new ZipFile(CT_SYM_PATH.toFile())) {
+        try (ZipFile zip = new ZipFile(ctSymPath.toFile())) {
             ZipEntry entry = zip.getEntry(entryName);
             if (entry == null) {
                 return null;
@@ -172,9 +161,9 @@ public final class OverrideMethodFinder {
         }
     }
 
-    private static Map<String, String> indexCtSym(char releaseChar) {
+    private static Map<String, String> indexCtSym(Path ctSymPath, char releaseChar) {
         Map<String, String> entries = new HashMap<>();
-        try (ZipFile zip = new ZipFile(CT_SYM_PATH.toFile())) {
+        try (ZipFile zip = new ZipFile(ctSymPath.toFile())) {
             Enumeration<? extends ZipEntry> all = zip.entries();
             while (all.hasMoreElements()) {
                 String entryName = all.nextElement().getName();

@@ -101,6 +101,19 @@ public class LocalVariableSet {
         return null;
     }
 
+    /** @return true if a variable of the slot starts at the instruction which follows the store at this offset: it is the next range of the variable which is assigned */
+    public boolean startsRightAfter(int index, int offset) {
+        AbstractLocalVariable lv = index < array.length ? array[index] : null;
+
+        while (lv != null) {
+            if (offset < lv.getFromOffset() && lv.getFromOffset() <= offset + 3) {
+                return true;
+            }
+            lv = lv.getNext();
+        }
+        return false;
+    }
+
     public AbstractLocalVariable get(int index, int offset) {
         if (index < array.length) {
             AbstractLocalVariable lv = array[index];

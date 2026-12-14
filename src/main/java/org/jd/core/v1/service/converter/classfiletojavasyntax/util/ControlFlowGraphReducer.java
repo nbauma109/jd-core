@@ -627,11 +627,11 @@ public abstract class ControlFlowGraphReducer {
         }
 
         if (next.matchType(TYPE_CONDITIONAL_BRANCH|GROUP_CONDITION)) {
-            // Test line numbers
+            // Test line numbers (allow a single comment/blank line inside a multi-line condition)
             int lineNumber1 = basicBlock.getLastLineNumber();
             int lineNumber2 = next.getFirstLineNumber();
 
-            if (lineNumber2-lineNumber1 <= 1) {
+            if (lineNumber2 - lineNumber1 <= 1 || (lineNumber2 - lineNumber1 <= 2 && next.getPredecessors().size() == 1 && (next.getNext() == branch || next.getBranch() == branch))) {
                 change = aggregateConditionalBranches(next);
 
                 if (next.matchType(TYPE_CONDITIONAL_BRANCH|GROUP_CONDITION) && next.getPredecessors().size() == 1) {
@@ -664,11 +664,11 @@ public abstract class ControlFlowGraphReducer {
         }
 
         if (branch.matchType(TYPE_CONDITIONAL_BRANCH|GROUP_CONDITION)) {
-            // Test line numbers
+            // Test line numbers (allow a single comment/blank line inside a multi-line condition)
             int lineNumber1 = basicBlock.getLastLineNumber();
             int lineNumber2 = branch.getFirstLineNumber();
 
-            if (lineNumber2-lineNumber1 <= 1) {
+            if (lineNumber2 - lineNumber1 <= 1 || (lineNumber2 - lineNumber1 <= 2 && branch.getPredecessors().size() == 1 && (branch.getBranch() == next || branch.getNext() == next))) {
                 change = aggregateConditionalBranches(branch);
 
                 if (branch.matchType(TYPE_CONDITIONAL_BRANCH|GROUP_CONDITION) && branch.getPredecessors().size() == 1) {
@@ -1832,7 +1832,10 @@ public abstract class ControlFlowGraphReducer {
                         removePredecessors(subBasicBlock);
                         return subBasicBlock;
                     }
-                } else if (basicBlock.getFirstLineNumber() > subBasicBlock.getFirstLineNumber()) {
+                } else if (subBasicBlock.getFirstLineNumber() != Expression.UNKNOWN_LINE_NUMBER
+                        && basicBlock.getFirstLineNumber() > subBasicBlock.getFirstLineNumber()
+                        && basicBlock.getType() != TYPE_GOTO_IN_TERNARY_OPERATOR
+                        && ByteCodeUtil.evalStackDepth(subBasicBlock) >= 0) {
                     removePredecessors(subBasicBlock);
                     return subBasicBlock;
                 }

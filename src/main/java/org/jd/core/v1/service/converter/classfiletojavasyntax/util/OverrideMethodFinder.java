@@ -102,27 +102,29 @@ public final class OverrideMethodFinder {
 
     private ParentMethods load(String name, int targetRelease) {
         try {
-            if (loader.canLoad(name)) {
-                byte[] bytes = loader.load(name);
-                if (bytes != null) {
-                    return index(new ClassParser(new ByteArrayInputStream(bytes), name).parse());
-                }
-            } else if (targetRelease > 0 && isJdkType(name)) {
-                byte[] bytes = loadFromCtSym(CT_SYM_PATH, name, targetRelease);
-                if (bytes != null) {
-                    return index(new ClassParser(new ByteArrayInputStream(bytes), name).parse());
-                }
-                return new ParentMethods(null, List.of(), List.of());
-            } else if (classPathLoader.canLoad(name)) {
-                byte[] bytes = classPathLoader.load(name);
-                if (bytes != null) {
-                    return index(new ClassParser(new ByteArrayInputStream(bytes), name).parse());
-                }
+            byte[] bytes = loadBytes(name, targetRelease);
+            if (bytes.length > 0) {
+                return index(new ClassParser(new ByteArrayInputStream(bytes), name).parse());
             }
         } catch (IOException | ClassFormatException e) {
             // Missing or malformed ancestors are not evidence of an override.
         }
         return new ParentMethods(null, List.of(), List.of());
+    }
+
+    private byte[] loadBytes(String name, int targetRelease) throws IOException {
+        if (loader.canLoad(name)) {
+            byte[] bytes = loader.load(name);
+            return bytes != null ? bytes : new byte[0];
+        }
+        if (targetRelease > 0 && isJdkType(name)) {
+            return loadFromCtSym(CT_SYM_PATH, name, targetRelease);
+        }
+        if (classPathLoader.canLoad(name)) {
+            byte[] bytes = classPathLoader.load(name);
+            return bytes != null ? bytes : new byte[0];
+        }
+        return new byte[0];
     }
 
     private static int targetJdkRelease(int majorVersion) {
@@ -140,7 +142,7 @@ public final class OverrideMethodFinder {
 
     public static byte[] loadFromCtSym(Path ctSymPath, String internalName, int targetRelease) throws IOException {
         if (!Files.isRegularFile(ctSymPath) || targetRelease < MIN_CT_SYM_FEATURE || targetRelease > 35) {
-            return null;
+            return new byte[0];
         }
         char releaseChar = Character.toUpperCase(Character.forDigit(targetRelease, 36));
         Map<String, String> entries = ctSymPath.equals(CT_SYM_PATH)
@@ -148,16 +150,11 @@ public final class OverrideMethodFinder {
                 : indexCtSym(ctSymPath, releaseChar);
         String entryName = entries.get(internalName);
         if (entryName == null) {
-            return null;
+            return new byte[0];
         }
-        try (ZipFile zip = new ZipFile(ctSymPath.toFile())) {
-            ZipEntry entry = zip.getEntry(entryName);
-            if (entry == null) {
-                return null;
-            }
-            try (InputStream in = zip.getInputStream(entry)) {
-                return in.readAllBytes();
-            }
+        try (ZipFile zip = new ZipFile(ctSymPath.toFile());
+             InputStream in = zip.getInputStream(zip.getEntry(entryName))) {
+            return in.readAllBytes();
         }
     }
 
@@ -167,19 +164,14 @@ public final class OverrideMethodFinder {
             Enumeration<? extends ZipEntry> all = zip.entries();
             while (all.hasMoreElements()) {
                 String entryName = all.nextElement().getName();
-                if (!entryName.endsWith(".sig")) {
-                    continue;
+                if (entryName.endsWith(".sig")) {
+                    int firstSlash = entryName.indexOf('/');
+                    int secondSlash = firstSlash > 0 && entryName.substring(0, firstSlash).indexOf(releaseChar) >= 0
+                            ? entryName.indexOf('/', firstSlash + 1) : -1;
+                    if (secondSlash >= 0) {
+                        entries.put(entryName.substring(secondSlash + 1, entryName.length() - 4), entryName);
+                    }
                 }
-                int firstSlash = entryName.indexOf('/');
-                if (firstSlash <= 0 || entryName.substring(0, firstSlash).indexOf(releaseChar) < 0) {
-                    continue;
-                }
-                int secondSlash = entryName.indexOf('/', firstSlash + 1);
-                if (secondSlash < 0) {
-                    continue;
-                }
-                String internalName = entryName.substring(secondSlash + 1, entryName.length() - 4);
-                entries.put(internalName, entryName);
             }
         } catch (IOException ignored) {
             // Fall back to empty index when ct.sym cannot be read.

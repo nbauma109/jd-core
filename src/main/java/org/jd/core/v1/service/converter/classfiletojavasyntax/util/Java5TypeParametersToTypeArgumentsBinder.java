@@ -679,10 +679,6 @@ public final class Java5TypeParametersToTypeArgumentsBinder extends AbstractType
     }
 
     /** A captured type variable becomes '?', at any depth of the type arguments (Box&lt;List&lt;T&gt;&gt; becomes Box&lt;List&lt;?&gt;&gt;) */
-    private static TypeArgument withoutCapturedTypeVariables(TypeArgument argument, Set<String> captured) {
-        return withoutCapturedTypeVariables(argument, captured, true);
-    }
-
     private static TypeArgument withoutCapturedTypeVariables(TypeArgument argument, Set<String> captured, boolean replaceTopLevel) {
         if (replaceTopLevel && isCaptured(argument, captured)) {
             return WildcardTypeArgument.WILDCARD_TYPE_ARGUMENT;

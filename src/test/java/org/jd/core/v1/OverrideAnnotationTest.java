@@ -15,11 +15,14 @@ import org.jd.core.v1.loader.ClassPathLoader;
 import org.jd.core.v1.printer.PlainTextPrinter;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.util.OverrideMethodFinder;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 public class OverrideAnnotationTest extends AbstractJdTest {
     private static final String TYPE = "org/jd/core/v1/stub/OverrideAnnotationSample";
@@ -89,11 +92,28 @@ public class OverrideAnnotationTest extends AbstractJdTest {
         assertOverride(decompiled, "public String toString()", true);
 
         Path ctSym = Path.of(System.getProperty("java.home"), "lib", "ct.sym");
-        assertNull(OverrideMethodFinder.loadFromCtSym(Path.of("/nonexistent/ct.sym"), "java/lang/Object", 8));
-        assertNull(OverrideMethodFinder.loadFromCtSym(ctSym, "java/lang/Object", 7));
-        assertNull(OverrideMethodFinder.loadFromCtSym(ctSym, "java/lang/Object", 99));
-        assertNull(OverrideMethodFinder.loadFromCtSym(ctSym, "java/lang/NoSuchClass", 8));
+        assertEquals(0, OverrideMethodFinder.loadFromCtSym(Path.of("/nonexistent/ct.sym"), "java/lang/Object", 8).length);
+        assertEquals(0, OverrideMethodFinder.loadFromCtSym(ctSym, "java/lang/Object", 7).length);
+        assertEquals(0, OverrideMethodFinder.loadFromCtSym(ctSym, "java/lang/Object", 99).length);
+        assertEquals(0, OverrideMethodFinder.loadFromCtSym(ctSym, "java/lang/NoSuchClass", 8).length);
         assertTrue(OverrideMethodFinder.isJdkType("java/lang/Object"));
         assertFalse(OverrideMethodFinder.isJdkType("junit/framework/Protectable"));
+
+        Path tempZip = Files.createTempFile("ctsym-test", ".zip");
+        Path corruptZip = Files.createTempFile("ctsym-corrupt", ".zip");
+        try {
+            try (ZipOutputStream zos = new ZipOutputStream(Files.newOutputStream(tempZip))) {
+                for (String entry : List.of("ignored.txt", "9/java.base/A.sig", "noslash.sig", "8/noslash.sig", "8/m/java/lang/Dummy.sig")) {
+                    zos.putNextEntry(new ZipEntry(entry));
+                    zos.write(new byte[] {1, 2});
+                    zos.closeEntry();
+                }
+            }
+            assertEquals(2, OverrideMethodFinder.loadFromCtSym(tempZip, "java/lang/Dummy", 8).length);
+            assertEquals(0, OverrideMethodFinder.loadFromCtSym(corruptZip, "java/lang/Object", 8).length);
+        } finally {
+            Files.deleteIfExists(tempZip);
+            Files.deleteIfExists(corruptZip);
+        }
     }
 }

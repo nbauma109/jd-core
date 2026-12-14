@@ -207,28 +207,40 @@ public class ConvertClassFileProcessor {
         if (packageOf(outerType.getInternalName()).equals(clientPackage) || isPublicType(loader, outerType.getInternalName())) {
             return superType;
         }
-        ClassFile enclosing = outerBody.getClassFile();
-        String candidate = enclosing.getSuperclassNameIndex() == 0 ? null : enclosing.getSuperTypeName();
+        ObjectType accessibleOuter = findAccessibleOuterType(
+                parser, loader, outerBody.getClassFile().getSuperTypeName(), outerType, clientPackage);
+        if (accessibleOuter == null) {
+            return superType;
+        }
+        return new InnerObjectType(
+                innerSuper.getInternalName(),
+                accessibleOuter.getQualifiedName() + "." + innerSuper.getName(),
+                innerSuper.getName(),
+                innerSuper.getTypeArguments(),
+                innerSuper.getDimension(),
+                accessibleOuter);
+    }
+
+    private static ObjectType findAccessibleOuterType(
+            TypeMaker parser, Loader loader, String candidate, ObjectType outerType, String clientPackage) {
         while (candidate != null && !"java/lang/Object".equals(candidate)) {
             JavaClass candidateClass = loadJavaClass(loader, candidate);
             if (candidateClass == null) {
-                break;
+                return null;
             }
-            if ((candidateClass.getAccessFlags() & Const.ACC_PUBLIC) != 0 || packageOf(candidate).equals(clientPackage)) {
+            if (isAccessibleFrom(candidateClass, candidate, clientPackage)) {
                 ObjectType accessibleOuter = parser.makeFromInternalTypeName(candidate);
                 if (parser.isRawTypeAssignable(outerType, accessibleOuter)) {
-                    return new InnerObjectType(
-                            innerSuper.getInternalName(),
-                            accessibleOuter.getQualifiedName() + "." + innerSuper.getName(),
-                            innerSuper.getName(),
-                            innerSuper.getTypeArguments(),
-                            innerSuper.getDimension(),
-                            accessibleOuter);
+                    return accessibleOuter;
                 }
             }
             candidate = candidateClass.getSuperclassNameIndex() == 0 ? null : candidateClass.getSuperclassName().replace('.', '/');
         }
-        return superType;
+        return null;
+    }
+
+    private static boolean isAccessibleFrom(JavaClass jc, String internalName, String clientPackage) {
+        return (jc.getAccessFlags() & Const.ACC_PUBLIC) != 0 || packageOf(internalName).equals(clientPackage);
     }
 
     private static String packageOf(String internalName) {

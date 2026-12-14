@@ -104,4 +104,76 @@ public class PackagePrivateOuterSuperclassTest {
                 new InMemoryJavaSourceFileObject("p2/Client", decompiled),
                 new InMemoryJavaSourceFileObject("p1/PublicOuter", outer)));
     }
+
+    @Test
+    public void testSamePackageAndMultiHopSuperclassResolution() throws Exception {
+        String base = """
+                package p1;
+                class PackagePrivateBase {
+                    protected class NestedBase {
+                        public Object handle(Object o) { return o; }
+                    }
+                }
+                """;
+        String mid = """
+                package p1;
+                class PackagePrivateMid extends PackagePrivateBase {
+                }
+                """;
+        String pub = """
+                package p1;
+                public class PublicSub extends PackagePrivateMid {
+                }
+                """;
+        String samePkgClient = """
+                package p1;
+                public class SamePkgClient extends PackagePrivateBase {
+                    public Object make() {
+                        return new Inner();
+                    }
+                    private class Inner extends NestedBase {
+                        @Override
+                        public Object handle(Object o) {
+                            return super.handle(o);
+                        }
+                    }
+                }
+                """;
+        String crossPkgClient = """
+                package p2;
+                import p1.PublicSub;
+                public class CrossPkgClient extends PublicSub {
+                    public Object make() {
+                        return new Inner();
+                    }
+                    private class Inner extends NestedBase {
+                        @Override
+                        public Object handle(Object o) {
+                            return super.handle(o);
+                        }
+                    }
+                }
+                """;
+        InMemoryClassLoader original = new InMemoryClassLoader();
+        assertTrue(CompilerUtil.compile("1.8", original,
+                new InMemoryJavaSourceFileObject("p1/PackagePrivateBase", base),
+                new InMemoryJavaSourceFileObject("p1/PackagePrivateMid", mid),
+                new InMemoryJavaSourceFileObject("p1/PublicSub", pub),
+                new InMemoryJavaSourceFileObject("p1/SamePkgClient", samePkgClient),
+                new InMemoryJavaSourceFileObject("p2/CrossPkgClient", crossPkgClient)));
+
+        PlainTextPrinter printer1 = new PlainTextPrinter();
+        new ClassFileToJavaSourceDecompiler().decompile(original, printer1, "p1/SamePkgClient", Map.of());
+        assertTrue(printer1.toString(), CompilerUtil.compile("1.8",
+                new InMemoryJavaSourceFileObject("p1/SamePkgClient", printer1.toString()),
+                new InMemoryJavaSourceFileObject("p1/PackagePrivateBase", base)));
+
+        PlainTextPrinter printer2 = new PlainTextPrinter();
+        new ClassFileToJavaSourceDecompiler().decompile(original, printer2, "p2/CrossPkgClient", Map.of());
+        assertTrue(printer2.toString(), CompilerUtil.compile("1.8",
+                new InMemoryJavaSourceFileObject("p2/CrossPkgClient", printer2.toString()),
+                new InMemoryJavaSourceFileObject("p1/PackagePrivateBase", base),
+                new InMemoryJavaSourceFileObject("p1/PackagePrivateMid", mid),
+                new InMemoryJavaSourceFileObject("p1/PublicSub", pub)));
+    }
 }

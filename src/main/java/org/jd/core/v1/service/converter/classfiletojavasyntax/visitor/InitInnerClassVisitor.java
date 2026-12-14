@@ -1116,7 +1116,9 @@ public class InitInnerClassVisitor extends AbstractJavaSyntaxVisitor {
                 if (firstParameterType.isObjectType() && !classFile.isStatic() && bodyDeclaration.hasOuterInstanceParameter()) {
                     TypeMaker.TypeTypes superTypeTypes = typeMaker.makeTypeTypes(classFile.getSuperTypeName());
 
-                    if (superTypeTypes != null && superTypeTypes.getThisType().isInnerObjectType() && typeMaker.isRawTypeAssignable(superTypeTypes.getThisType().getOuterType(), (ObjectType)firstParameterType)
+                    if (superTypeTypes != null && superTypeTypes.getThisType().isInnerObjectType()
+                            && (enclosingBodyDeclaration(((ObjectType) firstParameterType).getInternalName()) != null
+                                    || typeMaker.isRawTypeAssignable(superTypeTypes.getThisType().getOuterType(), (ObjectType)firstParameterType))
                             && isInstanceMemberClass(classFile.getSuperTypeName())) {
                         scie.setParameters(removeFirstItem(parameters));
                         scie.setParameterTypes(removeFirstItem(scie.getParameterTypes()));

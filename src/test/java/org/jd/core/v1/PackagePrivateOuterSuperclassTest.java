@@ -7,6 +7,7 @@
 
 package org.jd.core.v1;
 
+import org.jd.core.v1.api.loader.Loader;
 import org.jd.core.v1.compiler.CompilerUtil;
 import org.jd.core.v1.compiler.InMemoryClassLoader;
 import org.jd.core.v1.compiler.InMemoryJavaSourceFileObject;
@@ -175,5 +176,20 @@ public class PackagePrivateOuterSuperclassTest {
                 new InMemoryJavaSourceFileObject("p1/PackagePrivateBase", base),
                 new InMemoryJavaSourceFileObject("p1/PackagePrivateMid", mid),
                 new InMemoryJavaSourceFileObject("p1/PublicSub", pub)));
+
+        Loader hidingLoader = new Loader() {
+            @Override
+            public boolean canLoad(String internalName) {
+                return !"p1/PublicSub".equals(internalName) && !"p1/PackagePrivateBase".equals(internalName) && original.canLoad(internalName);
+            }
+
+            @Override
+            public byte[] load(String internalName) throws java.io.IOException {
+                return original.load(internalName);
+            }
+        };
+        PlainTextPrinter printer3 = new PlainTextPrinter();
+        new ClassFileToJavaSourceDecompiler().decompile(hidingLoader, printer3, "p2/CrossPkgClient", Map.of());
+        assertTrue(printer3.toString().contains("CrossPkgClient"));
     }
 }

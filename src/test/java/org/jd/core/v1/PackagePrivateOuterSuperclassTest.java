@@ -194,5 +194,23 @@ public class PackagePrivateOuterSuperclassTest {
         PlainTextPrinter printer3 = new PlainTextPrinter();
         new ClassFileToJavaSourceDecompiler().decompile(hidingLoader, printer3, "p2/CrossPkgClient", Map.of());
         assertTrue(printer3.toString().contains("CrossPkgClient"));
+
+        InMemoryClassLoader unrelated = new InMemoryClassLoader();
+        assertTrue(CompilerUtil.compile("1.8", unrelated,
+                new InMemoryJavaSourceFileObject("p1/PublicSub", "package p1; public class PublicSub {}")));
+        Loader unrelatedLoader = new Loader() {
+            @Override
+            public boolean canLoad(String internalName) {
+                return original.canLoad(internalName);
+            }
+
+            @Override
+            public byte[] load(String internalName) throws java.io.IOException {
+                return "p1/PublicSub".equals(internalName) ? unrelated.load(internalName) : original.load(internalName);
+            }
+        };
+        PlainTextPrinter printer4 = new PlainTextPrinter();
+        new ClassFileToJavaSourceDecompiler().decompile(unrelatedLoader, printer4, "p2/CrossPkgClient", Map.of());
+        assertTrue(printer4.toString().contains("CrossPkgClient"));
     }
 }

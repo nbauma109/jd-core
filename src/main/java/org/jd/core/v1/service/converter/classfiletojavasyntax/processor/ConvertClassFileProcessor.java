@@ -21,7 +21,6 @@ import org.apache.bcel.Const;
 import org.apache.bcel.classfile.AnnotationDefault;
 import org.apache.bcel.classfile.AnnotationEntry;
 import org.apache.bcel.classfile.Annotations;
-import org.apache.bcel.classfile.ClassFormatException;
 import org.apache.bcel.classfile.ClassParser;
 import org.apache.bcel.classfile.Code;
 import org.apache.bcel.classfile.Constant;
@@ -230,7 +229,7 @@ public class ConvertClassFileProcessor {
                     return accessibleOuter;
                 }
             }
-            candidate = candidateClass.getSuperclassNameIndex() == 0 ? null : candidateClass.getSuperclassName().replace('.', '/');
+            candidate = candidateClass.getSuperclassName().replace('.', '/');
         }
         return null;
     }
@@ -240,8 +239,7 @@ public class ConvertClassFileProcessor {
     }
 
     private static String packageOf(String internalName) {
-        int lastSlash = internalName.lastIndexOf('/');
-        return lastSlash >= 0 ? internalName.substring(0, lastSlash) : "";
+        return internalName.substring(0, Math.max(0, internalName.lastIndexOf('/')));
     }
 
     private static boolean isPublicType(Loader loader, String internalName) {
@@ -254,7 +252,7 @@ public class ConvertClassFileProcessor {
             return loader.canLoad(internalName)
                     ? new ClassParser(new ByteArrayInputStream(loader.load(internalName)), internalName).parse()
                     : null;
-        } catch (IOException | ClassFormatException ignored) {
+        } catch (IOException ignored) {
             return null;
         }
     }

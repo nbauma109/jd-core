@@ -180,11 +180,14 @@ public class PackagePrivateOuterSuperclassTest {
         Loader hidingLoader = new Loader() {
             @Override
             public boolean canLoad(String internalName) {
-                return !"p1/PublicSub".equals(internalName) && !"p1/PackagePrivateBase".equals(internalName) && original.canLoad(internalName);
+                return original.canLoad(internalName);
             }
 
             @Override
             public byte[] load(String internalName) throws java.io.IOException {
+                if ("p1/PublicSub".equals(internalName)) {
+                    throw new java.io.IOException("missing");
+                }
                 return original.load(internalName);
             }
         };

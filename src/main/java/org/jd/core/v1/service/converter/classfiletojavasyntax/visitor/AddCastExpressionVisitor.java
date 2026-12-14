@@ -1733,6 +1733,15 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
                 return;
             }
 
+            if (expression.getLeftExpression().getType() instanceof ObjectType leftType && leftType.getTypeArguments() != null
+                    && rightExpression.getType() instanceof ObjectType rightType && leftType.rawEquals(rightType)
+                    && (rightType.getTypeArguments() == null || leftType.equals(rightType))
+                    && isOuterCallWithShadowedTypeVariable(rightExpression, leftType)) {
+                rightExpression.accept(this);
+                expression.setRightExpression(addCastExpression(leftType, rightExpression));
+                return;
+            }
+
             expression.setRightExpression(castConstantsToNarrowTarget(updateExpression(Collections.emptyMap(), typeBounds, expression.getLeftExpression().getType(), null, rightExpression, false, true, false), expression.getLeftExpression().getType()));
             return;
         }
@@ -1825,6 +1834,29 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
     private static boolean hasBoundedTypeParameter(BaseTypeParameter typeParameters) {
         for (org.jd.core.v1.model.javasyntax.type.TypeParameter typeParameter : typeParameters) {
             if (typeParameter instanceof TypeParameterWithTypeBounds) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean isOuterCallWithShadowedTypeVariable(Expression rightExpression, ObjectType leftType) {
+        if (!(rightExpression instanceof MethodInvocationExpression call)
+                || !(call.getExpression() instanceof FieldReferenceExpression field)
+                || !"this".equals(field.getName())
+                || !field.getExpression().isObjectTypeReferenceExpression()) {
+            return false;
+        }
+        for (String typeParameterName : leftType.findTypeParametersInType()) {
+            int declarations = 0;
+            for (TypeParameter scope : typeParameters) {
+                for (org.jd.core.v1.model.javasyntax.type.TypeParameter declared : scope.type()) {
+                    if (declared.getIdentifier().equals(typeParameterName)) {
+                        declarations++;
+                    }
+                }
+            }
+            if (declarations > 1) {
                 return true;
             }
         }

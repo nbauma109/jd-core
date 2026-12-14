@@ -86,4 +86,37 @@ public class GenericTypeVariableMismatchTest {
 
         assertTrue(decompiled, CompilerUtil.compile("1.8", new InMemoryJavaSourceFileObject(name, decompiled)));
     }
+
+    @Test
+    public void testInnerClassWithDistinctTypeParameterDoesNotAddUnnecessaryCast() throws Exception {
+        String name = "NonShadowingIteratorSample";
+        String source = """
+                import java.util.Iterator;
+                import java.util.LinkedList;
+                import java.util.ListIterator;
+                public class NonShadowingIteratorSample<E> extends LinkedList<E> {
+                    @Override
+                    public Iterator<E> descendingIterator() {
+                        return new NonShadowingIterator<String>(size());
+                    }
+                    private class NonShadowingIterator<F> implements Iterator<E> {
+                        private final ListIterator<E> iter;
+                        private NonShadowingIterator(int index) {
+                            this.iter = listIterator(index);
+                        }
+                        @Override public boolean hasNext() { return iter.hasPrevious(); }
+                        @Override public E next() { return iter.previous(); }
+                        @Override public void remove() { iter.remove(); }
+                    }
+                }
+                """;
+        InMemoryClassLoader original = new InMemoryClassLoader();
+        assertTrue(CompilerUtil.compile("1.8", original, new InMemoryJavaSourceFileObject(name, source)));
+
+        PlainTextPrinter printer = new PlainTextPrinter();
+        new ClassFileToJavaSourceDecompiler().decompile(original, printer, name, Map.of());
+        String decompiled = printer.toString();
+
+        assertTrue(decompiled, CompilerUtil.compile("1.8", new InMemoryJavaSourceFileObject(name, decompiled)));
+    }
 }

@@ -1733,12 +1733,7 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
                 return;
             }
 
-            if (expression.getLeftExpression().getType() instanceof ObjectType leftType && leftType.getTypeArguments() != null
-                    && rightExpression.getType() instanceof ObjectType rightType && leftType.rawEquals(rightType)
-                    && (rightType.getTypeArguments() == null || leftType.equals(rightType))
-                    && isOuterCallWithShadowedTypeVariable(rightExpression, leftType)) {
-                rightExpression.accept(this);
-                expression.setRightExpression(addCastExpression(leftType, rightExpression));
+            if (tryCastOuterShadowedAssignment(expression, rightExpression)) {
                 return;
             }
 
@@ -1836,6 +1831,20 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
             if (typeParameter instanceof TypeParameterWithTypeBounds) {
                 return true;
             }
+        }
+        return false;
+    }
+
+    private boolean tryCastOuterShadowedAssignment(BinaryOperatorExpression expression, Expression rightExpression) {
+        if (expression.getLeftExpression().getType() instanceof ObjectType leftType
+                && leftType.getTypeArguments() != null
+                && rightExpression.getType() instanceof ObjectType rightType
+                && leftType.rawEquals(rightType)
+                && (rightType.getTypeArguments() == null || leftType.equals(rightType))
+                && isOuterCallWithShadowedTypeVariable(rightExpression, leftType)) {
+            rightExpression.accept(this);
+            expression.setRightExpression(addCastExpression(leftType, rightExpression));
+            return true;
         }
         return false;
     }

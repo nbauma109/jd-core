@@ -202,8 +202,9 @@ public class ConvertClassFileProcessor {
         if (packageOf(outerType.getInternalName()).equals(clientPackage) || isPublicType(loader, outerType.getInternalName())) {
             return superType;
         }
+        ObjectType enclosingSuperType = parser.parseClassFileSignature(outerBody.getClassFile()).getSuperType();
         ObjectType accessibleOuter = findAccessibleOuterType(
-                parser, loader, outerBody.getClassFile().getSuperTypeName(), outerType, innerSuper.getName(), clientPackage);
+                parser, loader, enclosingSuperType, outerType, innerSuper.getName(), clientPackage);
         if (accessibleOuter == null) {
             return superType;
         }
@@ -217,19 +218,20 @@ public class ConvertClassFileProcessor {
     }
 
     private static ObjectType findAccessibleOuterType(
-            TypeMaker parser, Loader loader, String candidate, ObjectType outerType, String memberName, String clientPackage) {
-        while (candidate != null && !"java/lang/Object".equals(candidate)) {
-            JavaClass candidateClass = loadJavaClass(loader, candidate);
+            TypeMaker parser, Loader loader, ObjectType candidate, ObjectType outerType, String memberName, String clientPackage) {
+        while (candidate != null && !"java/lang/Object".equals(candidate.getInternalName())) {
+            String candidateName = candidate.getInternalName();
+            JavaClass candidateClass = loadJavaClass(loader, candidateName);
             if (candidateClass == null) {
                 return null;
             }
-            if (isAccessibleFrom(candidateClass, candidate, clientPackage) && !loader.canLoad(candidate + "$" + memberName)) {
-                ObjectType accessibleOuter = parser.makeFromInternalTypeName(candidate);
-                if (parser.isRawTypeAssignable(outerType, accessibleOuter)) {
-                    return accessibleOuter;
-                }
+            if (isAccessibleFrom(candidateClass, candidateName, clientPackage)
+                    && !loader.canLoad(candidateName + "$" + memberName)
+                    && parser.isRawTypeAssignable(outerType, candidate)) {
+                return candidate;
             }
-            candidate = candidateClass.getSuperclassName().replace('.', '/');
+            TypeMaker.TypeTypes candidateTypes = parser.makeTypeTypes(candidateName);
+            candidate = candidateTypes != null ? candidateTypes.getSuperType() : null;
         }
         return null;
     }

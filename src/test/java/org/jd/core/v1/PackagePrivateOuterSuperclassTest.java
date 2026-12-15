@@ -294,4 +294,51 @@ public class PackagePrivateOuterSuperclassTest {
                 new InMemoryJavaSourceFileObject("p1/Middle", middle),
                 new InMemoryJavaSourceFileObject("p1/ShadowingSub", shadowingSub)));
     }
+
+    @Test
+    public void testGenericOuterSuperclassPreservesTypeArguments() throws Exception {
+        String base = """
+                package p1;
+                class GenericBase<T> {
+                    protected class N<U> {
+                        public U echo(U u) { return u; }
+                    }
+                }
+                """;
+        String sub = """
+                package p1;
+                public class GenericSub<T> extends GenericBase<T> {
+                }
+                """;
+        String client = """
+                package p2;
+                import p1.GenericSub;
+                public class GenericClient extends GenericSub<String> {
+                    public Integer run() {
+                        return new Inner().echo(1);
+                    }
+                    private class Inner extends N<Integer> {
+                        @Override
+                        public Integer echo(Integer u) {
+                            return super.echo(u);
+                        }
+                    }
+                }
+                """;
+        InMemoryClassLoader original = new InMemoryClassLoader();
+        assertTrue(CompilerUtil.compile("1.8", original,
+                new InMemoryJavaSourceFileObject("p1/GenericBase", base),
+                new InMemoryJavaSourceFileObject("p1/GenericSub", sub),
+                new InMemoryJavaSourceFileObject("p2/GenericClient", client)));
+
+        PlainTextPrinter printer = new PlainTextPrinter();
+        new ClassFileToJavaSourceDecompiler().decompile(original, printer, "p2/GenericClient", Map.of());
+        String decompiled = printer.toString();
+
+        assertTrue(decompiled, decompiled.contains("GenericSub<String>.N<Integer>"));
+        assertTrue(decompiled, CompilerUtil.compile("1.8",
+                new InMemoryJavaSourceFileObject("p2/GenericClient", decompiled),
+                new InMemoryJavaSourceFileObject("p1/GenericBase", base),
+                new InMemoryJavaSourceFileObject("p1/GenericSub", sub)));
+    }
 }

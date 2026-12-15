@@ -213,4 +213,85 @@ public class PackagePrivateOuterSuperclassTest {
         new ClassFileToJavaSourceDecompiler().decompile(unrelatedLoader, printer4, "p2/CrossPkgClient", Map.of());
         assertTrue(printer4.toString().contains("CrossPkgClient"));
     }
+
+    @Test
+    public void testInterfaceEnclosingCrossPackageInnerAndShadowedMember() throws Exception {
+        String outer = """
+                package p1;
+                public class Outer {
+                    public static class Base {
+                        public Object value() { return "base"; }
+                    }
+                }
+                """;
+        String ifaceClient = """
+                package p2;
+                import p1.Outer;
+                public interface InterfaceClient {
+                    class Child extends Outer.Base {
+                    }
+                }
+                """;
+        String base = """
+                package p1;
+                class PackagePrivateBase {
+                    protected class NestedBase {
+                        public int id() { return 1; }
+                    }
+                }
+                """;
+        String middle = """
+                package p1;
+                public class Middle extends PackagePrivateBase {
+                }
+                """;
+        String shadowingSub = """
+                package p1;
+                public class ShadowingSub extends Middle {
+                    protected class NestedBase {
+                        public int id() { return 2; }
+                    }
+                }
+                """;
+        String shadowClient = """
+                package p2;
+                import p1.Middle;
+                import p1.ShadowingSub;
+                public class ShadowClient extends ShadowingSub {
+                    public int run() {
+                        return new Inner().id();
+                    }
+                    private class Inner extends Middle.NestedBase {
+                        @Override
+                        public int id() {
+                            return super.id();
+                        }
+                    }
+                }
+                """;
+        InMemoryClassLoader original = new InMemoryClassLoader();
+        assertTrue(CompilerUtil.compile("1.8", original,
+                new InMemoryJavaSourceFileObject("p1/Outer", outer),
+                new InMemoryJavaSourceFileObject("p2/InterfaceClient", ifaceClient),
+                new InMemoryJavaSourceFileObject("p1/PackagePrivateBase", base),
+                new InMemoryJavaSourceFileObject("p1/Middle", middle),
+                new InMemoryJavaSourceFileObject("p1/ShadowingSub", shadowingSub),
+                new InMemoryJavaSourceFileObject("p2/ShadowClient", shadowClient)));
+
+        PlainTextPrinter ifacePrinter = new PlainTextPrinter();
+        new ClassFileToJavaSourceDecompiler().decompile(original, ifacePrinter, "p2/InterfaceClient", Map.of());
+        assertTrue(ifacePrinter.toString(), CompilerUtil.compile("1.8",
+                new InMemoryJavaSourceFileObject("p2/InterfaceClient", ifacePrinter.toString()),
+                new InMemoryJavaSourceFileObject("p1/Outer", outer)));
+
+        PlainTextPrinter shadowPrinter = new PlainTextPrinter();
+        new ClassFileToJavaSourceDecompiler().decompile(original, shadowPrinter, "p2/ShadowClient", Map.of());
+        String shadowDecompiled = shadowPrinter.toString();
+        assertTrue(shadowDecompiled, shadowDecompiled.contains("Middle.NestedBase"));
+        assertTrue(shadowDecompiled, CompilerUtil.compile("1.8",
+                new InMemoryJavaSourceFileObject("p2/ShadowClient", shadowDecompiled),
+                new InMemoryJavaSourceFileObject("p1/PackagePrivateBase", base),
+                new InMemoryJavaSourceFileObject("p1/Middle", middle),
+                new InMemoryJavaSourceFileObject("p1/ShadowingSub", shadowingSub)));
+    }
 }

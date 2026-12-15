@@ -566,7 +566,7 @@ public class LocalVariableMaker {
     public AbstractLocalVariable getLocalVariableInNullAssignment(int index, int offset, Type valueType) {
         AbstractLocalVariable lv = searchLocalVariable(index, offset);
 
-        if (lv != null && offset > lv.getScopeEnd() && !localVariableSet.startsRightAfter(index, offset)) {
+        if (lv != null && offset > lv.getScopeEnd() && !localVariableSet.startsRightAfter(index, offset, lv)) {
             // A variable of the local variable table is assigned within its scope, or in the gap between two ranges of its scope: the slot is used by another
             // variable after it, as the one of the exception of a try-with-resources
             lv = null;

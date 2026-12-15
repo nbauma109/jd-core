@@ -11,19 +11,25 @@ public class LocalVariableSetTest {
     public void testStartsRightAfter() {
         LocalVariableSet set = new LocalVariableSet();
 
-        assertFalse(set.startsRightAfter(0, 10));
-
         ObjectLocalVariable first = new ObjectLocalVariable(null, 1, 5, ObjectType.TYPE_STRING, "s");
         ObjectLocalVariable second = new ObjectLocalVariable(null, 1, 20, ObjectType.TYPE_STRING, "s");
+        ObjectLocalVariable differentName = new ObjectLocalVariable(null, 1, 20, ObjectType.TYPE_STRING, "other");
+        ObjectLocalVariable differentType = new ObjectLocalVariable(null, 1, 20, ObjectType.TYPE_INTEGER, "s");
+
+        assertFalse(set.startsRightAfter(0, 10, first));
+        assertFalse(set.startsRightAfter(0, 10, null));
+
         set.add(1, first);
         set.add(1, second);
 
-        assertFalse(set.startsRightAfter(5, 10));
-        assertFalse(set.startsRightAfter(100, 10));
-        assertFalse(set.startsRightAfter(1, 5));
-        assertFalse(set.startsRightAfter(1, 16));
-        assertTrue(set.startsRightAfter(1, 17));
-        assertTrue(set.startsRightAfter(1, 19));
-        assertFalse(set.startsRightAfter(1, 20));
+        assertFalse(set.startsRightAfter(5, 10, first));
+        assertFalse(set.startsRightAfter(100, 10, first));
+        assertFalse(set.startsRightAfter(1, 5, first));
+        assertFalse(set.startsRightAfter(1, 16, first));
+        assertTrue(set.startsRightAfter(1, 17, first));
+        assertTrue(set.startsRightAfter(1, 19, first));
+        assertFalse(set.startsRightAfter(1, 20, first));
+        assertFalse(set.startsRightAfter(1, 17, differentName));
+        assertFalse(set.startsRightAfter(1, 17, differentType));
     }
 }

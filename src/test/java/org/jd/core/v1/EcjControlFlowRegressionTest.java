@@ -311,9 +311,9 @@ public class EcjControlFlowRegressionTest extends AbstractJdTest {
 
                     static String slotReusedByDifferentVariable(boolean flag) {
                         if (flag) {
-                            String first = "first";
-                            if (first.length() == 5) {
-                                return first;
+                            Integer first = Integer.valueOf(1);
+                            if (first.intValue() == 1) {
+                                return first.toString();
                             }
                         }
                         String second = null;

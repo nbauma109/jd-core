@@ -9,6 +9,7 @@ package org.jd.core.v1.service.converter.classfiletojavasyntax.processor;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -251,16 +252,8 @@ public class ConvertClassFileProcessor {
     private static boolean isStaticMember(Loader loader, String internalName) {
         JavaClass jc = loadJavaClass(loader, internalName);
         InnerClasses innerClasses = jc != null ? jc.getAttribute(Const.ATTR_INNER_CLASSES) : null;
-        if (innerClasses == null) {
-            return false;
-        }
-        int classNameIndex = jc.getClassNameIndex();
-        for (InnerClass ic : innerClasses.getInnerClasses()) {
-            if (ic.getInnerClassIndex() == classNameIndex) {
-                return (ic.getInnerAccessFlags() & Const.ACC_STATIC) != 0;
-            }
-        }
-        return false;
+        return innerClasses != null && Arrays.stream(innerClasses.getInnerClasses())
+                .anyMatch(ic -> ic.getInnerClassIndex() == jc.getClassNameIndex() && (ic.getInnerAccessFlags() & Const.ACC_STATIC) != 0);
     }
 
     private static boolean isAccessibleFrom(JavaClass jc, String internalName, String clientPackage) {

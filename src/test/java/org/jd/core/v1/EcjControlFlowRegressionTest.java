@@ -286,4 +286,88 @@ public class EcjControlFlowRegressionTest extends AbstractJdTest {
                 """;
         roundTrip("MultiLineNegatedDisjunction", source);
     }
+
+    /**
+     * Assigning null between two ranges of the same variable must preserve variable identity,
+     * while assigning null to a new variable reusing the same slot right after the previous
+     * variable's scope ends must not merge the two variables.
+     */
+    @Test
+    public void testNullAssignmentVariableIdentityAndSlotReuse() throws Exception {
+        String source = """
+                public class NullAssignmentGapAndReuse {
+                    static String sameVariableNullGap(boolean a, boolean b) {
+                        String s;
+                        if (a) {
+                            s = "first";
+                        } else {
+                            s = null;
+                        }
+                        if (b) {
+                            s = "second";
+                        }
+                        return s == null ? "nil" : s;
+                    }
+
+                    static String slotReusedByDifferentVariable(boolean flag) {
+                        if (flag) {
+                            String first = "first";
+                            if (first.length() == 5) {
+                                return first;
+                            }
+                        }
+                        String second = null;
+                        if (!flag) {
+                            second = "second";
+                        }
+                        return second == null ? "none" : second;
+                    }
+
+                    public static Object run() {
+                        return sameVariableNullGap(true, false)
+                                + ":" + sameVariableNullGap(false, false)
+                                + ":" + sameVariableNullGap(false, true)
+                                + ":" + slotReusedByDifferentVariable(true)
+                                + ":" + slotReusedByDifferentVariable(false);
+                    }
+                }
+                """;
+        roundTrip("NullAssignmentGapAndReuse", source);
+    }
+
+    /**
+     * An outer loop containing a nested inner loop with its own exit and trailing outer-loop
+     * statements must still keep the distinct inner loop.
+     */
+    @Test
+    public void testNestedLoopWithDistinctInnerEnd() throws Exception {
+        String source = """
+                public class NestedLoopDistinctEnd {
+                    static int runLoops(int[] ops) {
+                        int i = 0;
+                        int sum = 0;
+                        outer: while (i < ops.length) {
+                            int x = ops[i++];
+                            if (x < 0) {
+                                continue;
+                            }
+                            while (i < ops.length && ops[i] > 0) {
+                                int y = ops[i++];
+                                if (y == 99) {
+                                    continue outer;
+                                }
+                                sum += y;
+                            }
+                            sum += x * 10;
+                        }
+                        return sum;
+                    }
+
+                    public static Object run() {
+                        return runLoops(new int[] { -1, 2, 3, 99, 4, 0, 5 });
+                    }
+                }
+                """;
+        roundTrip("NestedLoopDistinctEnd", source);
+    }
 }

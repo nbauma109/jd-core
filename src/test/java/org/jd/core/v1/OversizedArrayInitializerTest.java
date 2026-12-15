@@ -140,13 +140,9 @@ public class OversizedArrayInitializerTest extends AbstractJdTest {
         return crafted;
     }
 
-    /**
-     * The store into the new array stays a statement. jd-util parenthesizes the array creation since 1.3.24; before, it
-     * printed the two forms alike, and the downstream build of jd-util runs these tests with both.
-     */
+    /** The store into the new array stays a statement, and the array creation is parenthesized. */
     private static void assertStoreInNewArray(String printed, int length, int index) {
-        String creation = "new int\\[" + length + "\\]";
-        String store = "(?:\\(" + creation + "\\)|" + creation + ")\\[" + index + "\\] = 1;";
+        String store = "\\(new int\\[" + length + "\\]\\)\\[" + index + "\\] = 1;";
 
         assertTrue(printed, Pattern.compile(store).matcher(printed).find());
     }

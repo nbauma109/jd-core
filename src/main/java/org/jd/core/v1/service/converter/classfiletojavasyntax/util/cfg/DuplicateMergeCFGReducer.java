@@ -122,7 +122,6 @@ public class DuplicateMergeCFGReducer extends CmpDepthCFGReducer {
             }
 
             List<BasicBlock> predecessors = new ArrayList<>(target.getPredecessors());
-            predecessors.sort(java.util.Comparator.comparingInt(BasicBlock::getFromOffset));
             int startIndex = duplicateEveryPredecessor ? 0 : 1;
 
             for (int i = startIndex; i < predecessors.size(); i++) {

@@ -115,4 +115,54 @@ public class DuplicateMergeCFGReducerTest {
         DuplicateMergeCFGReducer zeroStackReducer = new DuplicateMergeCFGReducer();
         assertTrue(zeroStackReducer.reduce(zeroStackMethod));
     }
+
+    @Test
+    public void testLargeConditionalMergeDefersAndThenForcesStatementMerge() {
+        ConstantPoolGen pool = new ConstantPoolGen();
+        int name = pool.addUtf8("testLargeMerge");
+        int descriptor = pool.addUtf8("(I)V");
+        int attributeName = pool.addUtf8("Code");
+        ConstantPool constants = pool.getFinalConstantPool();
+
+        // 11 branches jumping to a shared TYPE_CONDITIONAL_BRANCH at offset 44, followed by
+        // an unreducible TYPE_STATEMENTS merge at offset 56.
+        // 0..43:  11 * (iload_0 [1], ifeq 44 [3]) = 44 bytes
+        // 44:     iload_0 (1), ifeq 60 (3 -> +15) -> 48
+        // 48:     iload_0 (1), ifeq 56 (3 -> +7)  -> 52
+        // 52:     nop (1), goto 56 (3 -> +3)      -> 56
+        // 56:     iinc 1, 1 (3), nop (1)          -> 60
+        // 60:     return (1)
+        byte[] bytecode = new byte[61];
+        for (int i = 0; i < 11; i++) {
+            int pos = i * 4;
+            int rel = 44 - (pos + 1);
+            bytecode[pos] = (byte) Const.ILOAD_0;
+            bytecode[pos + 1] = (byte) Const.IFEQ;
+            bytecode[pos + 2] = (byte) (rel >> 8);
+            bytecode[pos + 3] = (byte) rel;
+        }
+        bytecode[44] = (byte) Const.ILOAD_0;
+        bytecode[45] = (byte) Const.IFEQ;
+        bytecode[46] = 0;
+        bytecode[47] = 15; // 45 + 15 = 60
+        bytecode[48] = (byte) Const.ILOAD_0;
+        bytecode[49] = (byte) Const.IFEQ;
+        bytecode[50] = 0;
+        bytecode[51] = 7;  // 49 + 7 = 56
+        bytecode[52] = (byte) Const.NOP;
+        bytecode[53] = (byte) Const.GOTO;
+        bytecode[54] = 0;
+        bytecode[55] = 3;  // 53 + 3 = 56
+        bytecode[56] = (byte) Const.IINC;
+        bytecode[57] = 1;
+        bytecode[58] = 1;
+        bytecode[59] = (byte) Const.NOP;
+        bytecode[60] = (byte) Const.RETURN;
+
+        Code code = new Code(attributeName, 12 + bytecode.length, 2, 3, bytecode, null, new Attribute[0], constants);
+        Method method = new Method(Const.ACC_PUBLIC | Const.ACC_STATIC, name, descriptor, new Attribute[] { code }, constants);
+
+        DuplicateMergeCFGReducer reducer = new DuplicateMergeCFGReducer();
+        assertTrue(reducer.reduce(method));
+    }
 }

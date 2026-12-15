@@ -1959,7 +1959,6 @@ public abstract class ControlFlowGraphReducer {
         return block == last;
     }
 
-    /** @return the first block of a copy of the sequence 'first' to 'last', which replaces 'first' as the successor of 'predecessor' */
     /** @return true if every block of the sequence, and of the 'if' it holds, is of a type which {@link #copyBlock} copies */
     static boolean isCopiableSequence(BasicBlock first, BasicBlock last) {
         BasicBlock block = first;
@@ -2046,6 +2045,7 @@ public abstract class ControlFlowGraphReducer {
         return copy;
     }
 
+    /** @return the first block of a copy of the sequence 'first' to 'last', which replaces 'first' as the successor of 'predecessor' */
     private static BasicBlock copySequence(BasicBlock predecessor, BasicBlock first, BasicBlock last) {
         BasicBlock copy = copyBlock(first);
 

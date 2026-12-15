@@ -338,7 +338,16 @@ public class BasicBlock {
 
     public void inverseCondition() {
         switch (type) {
-            case TYPE_CONDITION, TYPE_CONDITION_TERNARY_OPERATOR, TYPE_GOTO_IN_TERNARY_OPERATOR -> inverseCondition ^= true;
+            case TYPE_CONDITION, TYPE_GOTO_IN_TERNARY_OPERATOR -> inverseCondition ^= true;
+            case TYPE_CONDITION_TERNARY_OPERATOR -> {
+                if (sub1 != null && sub2 != null && sub1.matchType(GROUP_CONDITION) && sub2.matchType(GROUP_CONDITION)) {
+                    // 'c ? x : y' holds where one of its operands does: the flag of the block is not read, the operands carry the polarity
+                    sub1.inverseCondition();
+                    sub2.inverseCondition();
+                } else {
+                    inverseCondition ^= true;
+                }
+            }
             case TYPE_CONDITION_AND -> {
                 type = TYPE_CONDITION_OR;
                 sub1.inverseCondition();

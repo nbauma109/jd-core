@@ -341,4 +341,89 @@ public class PackagePrivateOuterSuperclassTest {
                 new InMemoryJavaSourceFileObject("p1/GenericBase", base),
                 new InMemoryJavaSourceFileObject("p1/GenericSub", sub)));
     }
+
+    @Test
+    public void testStaticMemberOfGenericOuterErasesOuterTypeArguments() throws Exception {
+        String base = """
+                package p1;
+                class StaticGenericBase<T> {
+                    protected static class N<U> {
+                        public U echo(U u) { return u; }
+                    }
+                }
+                """;
+        String sub = """
+                package p1;
+                public class StaticGenericSub<T> extends StaticGenericBase<T> {
+                }
+                """;
+        String client = """
+                package p2;
+                import p1.StaticGenericSub;
+                public class StaticGenericClient extends StaticGenericSub<String> {
+                    public Integer run() {
+                        return new Inner().echo(1);
+                    }
+                    private static class Inner extends N<Integer> {
+                        @Override
+                        public Integer echo(Integer u) {
+                            return super.echo(u);
+                        }
+                    }
+                }
+                """;
+        String explicitEnclosingBase = """
+                package p1;
+                class ExplicitOuterBase<T> {
+                    protected class N<U> {
+                        public T outerEcho(T t) { return t; }
+                    }
+                }
+                """;
+        String explicitEnclosingSub = """
+                package p1;
+                public class ExplicitOuterSub<T> extends ExplicitOuterBase<T> {
+                }
+                """;
+        String explicitEnclosingClient = """
+                package p2;
+                import p1.ExplicitOuterSub;
+                public class ExplicitOuterClient extends ExplicitOuterSub<String> {
+                    public Integer run(ExplicitOuterSub<Integer> o) {
+                        return new Inner(o).outerEcho(1);
+                    }
+                    private class Inner extends ExplicitOuterSub<Integer>.N<Integer> {
+                        private Inner(ExplicitOuterSub<Integer> o) {
+                            o.super();
+                        }
+                        @Override
+                        public Integer outerEcho(Integer t) {
+                            return super.outerEcho(t);
+                        }
+                    }
+                }
+                """;
+        InMemoryClassLoader original = new InMemoryClassLoader();
+        assertTrue(CompilerUtil.compile("1.8", original,
+                new InMemoryJavaSourceFileObject("p1/StaticGenericBase", base),
+                new InMemoryJavaSourceFileObject("p1/StaticGenericSub", sub),
+                new InMemoryJavaSourceFileObject("p2/StaticGenericClient", client),
+                new InMemoryJavaSourceFileObject("p1/ExplicitOuterBase", explicitEnclosingBase),
+                new InMemoryJavaSourceFileObject("p1/ExplicitOuterSub", explicitEnclosingSub),
+                new InMemoryJavaSourceFileObject("p2/ExplicitOuterClient", explicitEnclosingClient)));
+
+        PlainTextPrinter printer = new PlainTextPrinter();
+        new ClassFileToJavaSourceDecompiler().decompile(original, printer, "p2/StaticGenericClient", Map.of());
+        String decompiled = printer.toString();
+        assertTrue(decompiled, decompiled.contains("StaticGenericSub.N<Integer>"));
+        assertTrue(decompiled, CompilerUtil.compile("1.8",
+                new InMemoryJavaSourceFileObject("p2/StaticGenericClient", decompiled),
+                new InMemoryJavaSourceFileObject("p1/StaticGenericBase", base),
+                new InMemoryJavaSourceFileObject("p1/StaticGenericSub", sub)));
+
+        PlainTextPrinter explicitPrinter = new PlainTextPrinter();
+        new ClassFileToJavaSourceDecompiler().decompile(original, explicitPrinter, "p2/ExplicitOuterClient", Map.of());
+        String explicitDecompiled = explicitPrinter.toString();
+        assertTrue(explicitDecompiled, !explicitDecompiled.contains("ExplicitOuterSub<String>.N<Integer>"));
+    }
 }

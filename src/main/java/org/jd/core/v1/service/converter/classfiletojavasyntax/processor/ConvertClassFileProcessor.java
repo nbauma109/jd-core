@@ -33,6 +33,8 @@ import org.apache.bcel.classfile.ConstantString;
 import org.apache.bcel.classfile.ConstantValue;
 import org.apache.bcel.classfile.Field;
 import org.apache.bcel.classfile.FieldOrMethod;
+import org.apache.bcel.classfile.InnerClass;
+import org.apache.bcel.classfile.InnerClasses;
 import org.apache.bcel.classfile.JavaClass;
 import org.apache.bcel.classfile.LineNumberTable;
 import org.apache.bcel.classfile.Method;
@@ -208,6 +210,9 @@ public class ConvertClassFileProcessor {
         if (accessibleOuter == null) {
             return superType;
         }
+        if (isStaticMember(loader, innerSuper.getInternalName())) {
+            accessibleOuter = accessibleOuter.createType(null);
+        }
         return new InnerObjectType(
                 innerSuper.getInternalName(),
                 accessibleOuter.getQualifiedName() + "." + innerSuper.getName(),
@@ -227,13 +232,35 @@ public class ConvertClassFileProcessor {
             }
             if (isAccessibleFrom(candidateClass, candidateName, clientPackage)
                     && !loader.canLoad(candidateName + "$" + memberName)
-                    && parser.isRawTypeAssignable(outerType, candidate)) {
+                    && parser.isRawTypeAssignable(outerType, candidate)
+                    && hasMatchingOuterTypeArguments(outerType, candidate)) {
                 return candidate;
             }
             TypeMaker.TypeTypes candidateTypes = parser.makeTypeTypes(candidateName);
             candidate = candidateTypes != null ? candidateTypes.getSuperType() : null;
         }
         return null;
+    }
+
+    private static boolean hasMatchingOuterTypeArguments(ObjectType outerType, ObjectType candidate) {
+        return outerType.getTypeArguments() == null
+                || candidate.getTypeArguments() == null
+                || outerType.getTypeArguments().equals(candidate.getTypeArguments());
+    }
+
+    private static boolean isStaticMember(Loader loader, String internalName) {
+        JavaClass jc = loadJavaClass(loader, internalName);
+        InnerClasses innerClasses = jc != null ? jc.getAttribute(Const.ATTR_INNER_CLASSES) : null;
+        if (innerClasses == null) {
+            return false;
+        }
+        int classNameIndex = jc.getClassNameIndex();
+        for (InnerClass ic : innerClasses.getInnerClasses()) {
+            if (ic.getInnerClassIndex() == classNameIndex) {
+                return (ic.getInnerAccessFlags() & Const.ACC_STATIC) != 0;
+            }
+        }
+        return false;
     }
 
     private static boolean isAccessibleFrom(JavaClass jc, String internalName, String clientPackage) {

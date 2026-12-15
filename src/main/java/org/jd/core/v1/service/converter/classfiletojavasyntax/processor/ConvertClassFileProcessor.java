@@ -9,6 +9,7 @@ package org.jd.core.v1.service.converter.classfiletojavasyntax.processor;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -33,6 +34,7 @@ import org.apache.bcel.classfile.ConstantString;
 import org.apache.bcel.classfile.ConstantValue;
 import org.apache.bcel.classfile.Field;
 import org.apache.bcel.classfile.FieldOrMethod;
+import org.apache.bcel.classfile.InnerClasses;
 import org.apache.bcel.classfile.JavaClass;
 import org.apache.bcel.classfile.LineNumberTable;
 import org.apache.bcel.classfile.Method;
@@ -68,6 +70,7 @@ import org.jd.core.v1.model.javasyntax.reference.BaseElementValue;
 import org.jd.core.v1.model.javasyntax.type.BaseType;
 import org.jd.core.v1.model.javasyntax.type.BaseTypeParameter;
 import org.jd.core.v1.model.javasyntax.type.GenericType;
+import org.jd.core.v1.model.javasyntax.type.InnerObjectType;
 import org.jd.core.v1.model.javasyntax.type.ObjectType;
 import org.jd.core.v1.model.javasyntax.type.Type;
 import org.jd.core.v1.model.javasyntax.type.TypeArgument;
@@ -123,31 +126,32 @@ public class ConvertClassFileProcessor {
         }
         TypeDeclaration typeDeclaration;
 
+        Loader loader = decompileContext.getLoader();
         if (classFile.isEnum()) {
-            typeDeclaration = convertEnumDeclaration(typeMaker, annotationConverter, classFile, null);
+            typeDeclaration = convertEnumDeclaration(typeMaker, annotationConverter, classFile, null, loader);
         } else if (classFile.isAnnotation()) {
-            typeDeclaration = convertAnnotationDeclaration(typeMaker, annotationConverter, classFile, null);
+            typeDeclaration = convertAnnotationDeclaration(typeMaker, annotationConverter, classFile, null, loader);
         } else if (classFile.isModule()) {
             typeDeclaration = convertModuleDeclaration(classFile);
         } else if (classFile.isInterface()) {
-            typeDeclaration = convertInterfaceDeclaration(typeMaker, annotationConverter, classFile, null);
+            typeDeclaration = convertInterfaceDeclaration(typeMaker, annotationConverter, classFile, null, loader);
         } else if (classFile.isRecord()) {
-            typeDeclaration = convertRecordDeclaration(typeMaker, annotationConverter, classFile, null);
+            typeDeclaration = convertRecordDeclaration(typeMaker, annotationConverter, classFile, null, loader);
         } else {
-            typeDeclaration = convertClassDeclaration(typeMaker, annotationConverter, classFile, null);
+            typeDeclaration = convertClassDeclaration(typeMaker, annotationConverter, classFile, null, loader);
         }
 
-        applyNonSealedFlags(classFile, typeDeclaration, decompileContext.getLoader());
+        applyNonSealedFlags(classFile, typeDeclaration, loader);
 
         decompileContext.setMajorVersion(classFile.getMajorVersion());
         decompileContext.setMinorVersion(classFile.getMinorVersion());
         return new CompilationUnit(typeDeclaration);
     }
 
-    protected ClassFileInterfaceDeclaration convertInterfaceDeclaration(TypeMaker parser, AnnotationConverter converter, ClassFile classFile, ClassFileBodyDeclaration outerClassFileBodyDeclaration) {
+    protected ClassFileInterfaceDeclaration convertInterfaceDeclaration(TypeMaker parser, AnnotationConverter converter, ClassFile classFile, ClassFileBodyDeclaration outerClassFileBodyDeclaration, Loader loader) {
         BaseAnnotationReference annotationReferences = convertAnnotationReferences(converter, classFile);
         TypeMaker.TypeTypes typeTypes = parser.parseClassFileSignature(classFile);
-        ClassFileBodyDeclaration bodyDeclaration = convertBodyDeclaration(parser, converter, classFile, typeTypes.getTypeParameters(), outerClassFileBodyDeclaration);
+        ClassFileBodyDeclaration bodyDeclaration = convertBodyDeclaration(parser, converter, classFile, typeTypes.getTypeParameters(), outerClassFileBodyDeclaration, loader);
 
         return new ClassFileInterfaceDeclaration(
                 annotationReferences, declarationFlags(classFile),
@@ -155,10 +159,10 @@ public class ConvertClassFileProcessor {
                 withBoundAnnotations(converter, typeTypes.getTypeParameters(), classFile), typeTypes.getInterfaces(), convertPermittedSubclasses(parser, classFile), bodyDeclaration);
     }
 
-    protected ClassFileEnumDeclaration convertEnumDeclaration(TypeMaker parser, AnnotationConverter converter, ClassFile classFile, ClassFileBodyDeclaration outerClassFileBodyDeclaration) {
+    protected ClassFileEnumDeclaration convertEnumDeclaration(TypeMaker parser, AnnotationConverter converter, ClassFile classFile, ClassFileBodyDeclaration outerClassFileBodyDeclaration, Loader loader) {
         BaseAnnotationReference annotationReferences = convertAnnotationReferences(converter, classFile);
         TypeMaker.TypeTypes typeTypes = parser.parseClassFileSignature(classFile);
-        ClassFileBodyDeclaration bodyDeclaration = convertBodyDeclaration(parser, converter, classFile, typeTypes.getTypeParameters(), outerClassFileBodyDeclaration);
+        ClassFileBodyDeclaration bodyDeclaration = convertBodyDeclaration(parser, converter, classFile, typeTypes.getTypeParameters(), outerClassFileBodyDeclaration, loader);
 
         return new ClassFileEnumDeclaration(
                 annotationReferences, classFile.getAccessFlags(),
@@ -166,10 +170,10 @@ public class ConvertClassFileProcessor {
                 typeTypes.getInterfaces(), bodyDeclaration);
     }
 
-    protected ClassFileAnnotationDeclaration convertAnnotationDeclaration(TypeMaker parser, AnnotationConverter converter, ClassFile classFile, ClassFileBodyDeclaration outerClassFileBodyDeclaration) {
+    protected ClassFileAnnotationDeclaration convertAnnotationDeclaration(TypeMaker parser, AnnotationConverter converter, ClassFile classFile, ClassFileBodyDeclaration outerClassFileBodyDeclaration, Loader loader) {
         BaseAnnotationReference annotationReferences = convertAnnotationReferences(converter, classFile);
         TypeMaker.TypeTypes typeTypes = parser.parseClassFileSignature(classFile);
-        ClassFileBodyDeclaration bodyDeclaration = convertBodyDeclaration(parser, converter, classFile, typeTypes.getTypeParameters(), outerClassFileBodyDeclaration);
+        ClassFileBodyDeclaration bodyDeclaration = convertBodyDeclaration(parser, converter, classFile, typeTypes.getTypeParameters(), outerClassFileBodyDeclaration, loader);
 
         return new ClassFileAnnotationDeclaration(
                 annotationReferences, classFile.getAccessFlags(),
@@ -177,16 +181,101 @@ public class ConvertClassFileProcessor {
                 bodyDeclaration);
     }
 
-    protected ClassFileClassDeclaration convertClassDeclaration(TypeMaker parser, AnnotationConverter converter, ClassFile classFile, ClassFileBodyDeclaration outerClassFileBodyDeclaration) {
+    protected ClassFileClassDeclaration convertClassDeclaration(TypeMaker parser, AnnotationConverter converter, ClassFile classFile, ClassFileBodyDeclaration outerClassFileBodyDeclaration, Loader loader) {
         BaseAnnotationReference annotationReferences = convertAnnotationReferences(converter, classFile);
         TypeMaker.TypeTypes typeTypes = parser.parseClassFileSignature(classFile);
-        ClassFileBodyDeclaration bodyDeclaration = convertBodyDeclaration(parser, converter, classFile, typeTypes.getTypeParameters(), outerClassFileBodyDeclaration);
+        ClassFileBodyDeclaration bodyDeclaration = convertBodyDeclaration(parser, converter, classFile, typeTypes.getTypeParameters(), outerClassFileBodyDeclaration, loader);
+        ObjectType superType = accessibleInnerSuperType(parser, classFile, outerClassFileBodyDeclaration, typeTypes.getSuperType(), loader);
 
         return new ClassFileClassDeclaration(
                 annotationReferences, declarationFlags(classFile),
                 typeTypes.getThisType().getInternalName(), typeTypes.getThisType().getName(),
-                withBoundAnnotations(converter, typeTypes.getTypeParameters(), classFile), typeTypes.getSuperType(),
+                withBoundAnnotations(converter, typeTypes.getTypeParameters(), classFile), superType,
                 typeTypes.getInterfaces(), convertPermittedSubclasses(parser, classFile), bodyDeclaration);
+    }
+
+    private static ObjectType accessibleInnerSuperType(
+            TypeMaker parser, ClassFile classFile, ClassFileBodyDeclaration outerBody, ObjectType superType, Loader loader) {
+        if (outerBody == null || !(superType instanceof InnerObjectType innerSuper)) {
+            return superType;
+        }
+        ObjectType outerType = innerSuper.getOuterType();
+        String clientPackage = packageOf(classFile.getInternalTypeName());
+        if (packageOf(outerType.getInternalName()).equals(clientPackage) || isPublicType(loader, outerType.getInternalName())) {
+            return superType;
+        }
+        ObjectType enclosingSuperType = parser.parseClassFileSignature(outerBody.getClassFile()).getSuperType();
+        ObjectType accessibleOuter = findAccessibleOuterType(
+                parser, loader, enclosingSuperType, outerType, innerSuper.getName(), clientPackage);
+        if (accessibleOuter == null) {
+            return superType;
+        }
+        if (isStaticMember(loader, innerSuper.getInternalName())) {
+            accessibleOuter = accessibleOuter.createType(null);
+        }
+        return new InnerObjectType(
+                innerSuper.getInternalName(),
+                accessibleOuter.getQualifiedName() + "." + innerSuper.getName(),
+                innerSuper.getName(),
+                innerSuper.getTypeArguments(),
+                innerSuper.getDimension(),
+                accessibleOuter);
+    }
+
+    private static ObjectType findAccessibleOuterType(
+            TypeMaker parser, Loader loader, ObjectType candidate, ObjectType outerType, String memberName, String clientPackage) {
+        while (candidate != null && !"java/lang/Object".equals(candidate.getInternalName())) {
+            String candidateName = candidate.getInternalName();
+            JavaClass candidateClass = loadJavaClass(loader, candidateName);
+            if (candidateClass == null) {
+                return null;
+            }
+            if (isAccessibleFrom(candidateClass, candidateName, clientPackage)
+                    && !loader.canLoad(candidateName + "$" + memberName)
+                    && parser.isRawTypeAssignable(outerType, candidate)
+                    && hasMatchingOuterTypeArguments(outerType, candidate)) {
+                return candidate;
+            }
+            TypeMaker.TypeTypes candidateTypes = parser.makeTypeTypes(candidateName);
+            candidate = candidateTypes != null ? candidateTypes.getSuperType() : null;
+        }
+        return null;
+    }
+
+    private static boolean hasMatchingOuterTypeArguments(ObjectType outerType, ObjectType candidate) {
+        return outerType.getTypeArguments() == null
+                || candidate.getTypeArguments() == null
+                || outerType.getTypeArguments().equals(candidate.getTypeArguments());
+    }
+
+    private static boolean isStaticMember(Loader loader, String internalName) {
+        JavaClass jc = loadJavaClass(loader, internalName);
+        InnerClasses innerClasses = jc != null ? jc.getAttribute(Const.ATTR_INNER_CLASSES) : null;
+        return innerClasses != null && Arrays.stream(innerClasses.getInnerClasses())
+                .anyMatch(ic -> ic.getInnerClassIndex() == jc.getClassNameIndex() && (ic.getInnerAccessFlags() & Const.ACC_STATIC) != 0);
+    }
+
+    private static boolean isAccessibleFrom(JavaClass jc, String internalName, String clientPackage) {
+        return (jc.getAccessFlags() & Const.ACC_PUBLIC) != 0 || packageOf(internalName).equals(clientPackage);
+    }
+
+    private static String packageOf(String internalName) {
+        return internalName.substring(0, Math.max(0, internalName.lastIndexOf('/')));
+    }
+
+    private static boolean isPublicType(Loader loader, String internalName) {
+        JavaClass jc = loadJavaClass(loader, internalName);
+        return jc == null || (jc.getAccessFlags() & Const.ACC_PUBLIC) != 0;
+    }
+
+    private static JavaClass loadJavaClass(Loader loader, String internalName) {
+        try {
+            return loader.canLoad(internalName)
+                    ? new ClassParser(new ByteArrayInputStream(loader.load(internalName)), internalName).parse()
+                    : null;
+        } catch (IOException ignored) {
+            return null;
+        }
     }
 
     private int declarationFlags(ClassFile classFile) {
@@ -283,11 +372,11 @@ public class ConvertClassFileProcessor {
         return false;
     }
 
-    protected ClassFileRecordDeclaration convertRecordDeclaration(TypeMaker parser, AnnotationConverter converter, ClassFile classFile, ClassFileBodyDeclaration outerClassFileBodyDeclaration) {
+    protected ClassFileRecordDeclaration convertRecordDeclaration(TypeMaker parser, AnnotationConverter converter, ClassFile classFile, ClassFileBodyDeclaration outerClassFileBodyDeclaration, Loader loader) {
         BaseAnnotationReference annotationReferences = convertAnnotationReferences(converter, classFile);
         TypeMaker.TypeTypes typeTypes = parser.parseClassFileSignature(classFile);
         List<RecordComponent> recordComponents = convertRecordComponents(parser, converter, classFile);
-        ClassFileBodyDeclaration bodyDeclaration = convertBodyDeclaration(parser, converter, classFile, typeTypes.getTypeParameters(), outerClassFileBodyDeclaration);
+        ClassFileBodyDeclaration bodyDeclaration = convertBodyDeclaration(parser, converter, classFile, typeTypes.getTypeParameters(), outerClassFileBodyDeclaration, loader);
 
         return new ClassFileRecordDeclaration(
                 annotationReferences, classFile.getAccessFlags(),
@@ -296,7 +385,7 @@ public class ConvertClassFileProcessor {
                 typeTypes.getInterfaces(), bodyDeclaration);
     }
 
-    protected ClassFileBodyDeclaration convertBodyDeclaration(TypeMaker parser, AnnotationConverter converter, ClassFile classFile, BaseTypeParameter typeParameters, ClassFileBodyDeclaration outerClassFileBodyDeclaration) {
+    protected ClassFileBodyDeclaration convertBodyDeclaration(TypeMaker parser, AnnotationConverter converter, ClassFile classFile, BaseTypeParameter typeParameters, ClassFileBodyDeclaration outerClassFileBodyDeclaration, Loader loader) {
         Map<String, TypeArgument> bindings;
         Map<String, BaseType> typeBounds;
 
@@ -319,7 +408,7 @@ public class ConvertClassFileProcessor {
 
         bodyDeclaration.setFieldDeclarations(convertFields(parser, converter, classFile));
         bodyDeclaration.setMethodDeclarations(convertMethods(parser, converter, bodyDeclaration, classFile));
-        bodyDeclaration.setInnerTypeDeclarations(convertInnerTypes(parser, converter, classFile, bodyDeclaration));
+        bodyDeclaration.setInnerTypeDeclarations(convertInnerTypes(parser, converter, classFile, bodyDeclaration, loader));
 
         return bodyDeclaration;
     }
@@ -454,7 +543,7 @@ public class ConvertClassFileProcessor {
         return list;
     }
 
-    protected List<ClassFileTypeDeclaration> convertInnerTypes(TypeMaker parser, AnnotationConverter converter, ClassFile classFile, ClassFileBodyDeclaration outerClassFileBodyDeclaration) {
+    protected List<ClassFileTypeDeclaration> convertInnerTypes(TypeMaker parser, AnnotationConverter converter, ClassFile classFile, ClassFileBodyDeclaration outerClassFileBodyDeclaration, Loader loader) {
         List<ClassFile> innerClassFiles = classFile.getInnerClassFiles();
 
         if (innerClassFiles == null) {
@@ -464,15 +553,15 @@ public class ConvertClassFileProcessor {
         ClassFileTypeDeclaration innerTypeDeclaration;
         for (ClassFile innerClassFile : innerClassFiles) {
             if (innerClassFile.isEnum()) {
-                innerTypeDeclaration = convertEnumDeclaration(parser, converter, innerClassFile, outerClassFileBodyDeclaration);
+                innerTypeDeclaration = convertEnumDeclaration(parser, converter, innerClassFile, outerClassFileBodyDeclaration, loader);
             } else if (innerClassFile.isAnnotation()) {
-                innerTypeDeclaration = convertAnnotationDeclaration(parser, converter, innerClassFile, outerClassFileBodyDeclaration);
+                innerTypeDeclaration = convertAnnotationDeclaration(parser, converter, innerClassFile, outerClassFileBodyDeclaration, loader);
             } else if (innerClassFile.isInterface()) {
-                innerTypeDeclaration = convertInterfaceDeclaration(parser, converter, innerClassFile, outerClassFileBodyDeclaration);
+                innerTypeDeclaration = convertInterfaceDeclaration(parser, converter, innerClassFile, outerClassFileBodyDeclaration, loader);
             } else if (innerClassFile.isRecord()) {
-                innerTypeDeclaration = convertRecordDeclaration(parser, converter, innerClassFile, outerClassFileBodyDeclaration);
+                innerTypeDeclaration = convertRecordDeclaration(parser, converter, innerClassFile, outerClassFileBodyDeclaration, loader);
             } else {
-                innerTypeDeclaration = convertClassDeclaration(parser, converter, innerClassFile, outerClassFileBodyDeclaration);
+                innerTypeDeclaration = convertClassDeclaration(parser, converter, innerClassFile, outerClassFileBodyDeclaration, loader);
             }
 
             list.add(innerTypeDeclaration);

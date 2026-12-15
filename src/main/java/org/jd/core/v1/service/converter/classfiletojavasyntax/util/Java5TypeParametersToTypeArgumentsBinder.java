@@ -645,15 +645,25 @@ public final class Java5TypeParametersToTypeArgumentsBinder extends AbstractType
         return (Type) bind(bindings, returnedType);
     }
 
+    private static ObjectType withCapturedNestedTypeVariablesAsWildcards(ObjectType objectType, Set<String> captured) {
+        return withCapturedTypeVariablesAsWildcards(objectType, captured, false);
+    }
+
     /** @return the object type with the captured type variables replaced by '?', or null if it has none of them as type arguments */
     private static ObjectType withCapturedTypeVariablesAsWildcards(ObjectType objectType, Set<String> captured) {
+        return withCapturedTypeVariablesAsWildcards(objectType, captured, true);
+    }
+
+    private static ObjectType withCapturedTypeVariablesAsWildcards(ObjectType objectType, Set<String> captured, boolean replaceTopLevel) {
         if (captured.isEmpty() || objectType.getTypeArguments() == null) {
             return null;
         }
 
         BaseTypeArgument typeArguments = objectType.getTypeArguments();
         List<TypeArgument> arguments = toList(typeArguments);
-        List<TypeArgument> replaced = arguments.stream().map(argument -> withoutCapturedTypeVariables(argument, captured)).toList();
+        List<TypeArgument> replaced = arguments.stream()
+                .map(argument -> withoutCapturedTypeVariables(argument, captured, replaceTopLevel))
+                .toList();
 
         if (replaced.equals(arguments)) {
             return null;
@@ -669,8 +679,8 @@ public final class Java5TypeParametersToTypeArgumentsBinder extends AbstractType
     }
 
     /** A captured type variable becomes '?', at any depth of the type arguments (Box&lt;List&lt;T&gt;&gt; becomes Box&lt;List&lt;?&gt;&gt;) */
-    private static TypeArgument withoutCapturedTypeVariables(TypeArgument argument, Set<String> captured) {
-        if (isCaptured(argument, captured)) {
+    private static TypeArgument withoutCapturedTypeVariables(TypeArgument argument, Set<String> captured, boolean replaceTopLevel) {
+        if (replaceTopLevel && isCaptured(argument, captured)) {
             return WildcardTypeArgument.WILDCARD_TYPE_ARGUMENT;
         }
 
@@ -1415,7 +1425,7 @@ public final class Java5TypeParametersToTypeArgumentsBinder extends AbstractType
                     }
 
                     if (!partialBinding) {
-                        ObjectType capturing = withCapturedTypeVariablesAsWildcards(neObjectType, typeVariablesCapturedByArguments(unboundParameterTypes, parameters));
+                        ObjectType capturing = withCapturedNestedTypeVariablesAsWildcards(neObjectType, typeVariablesCapturedByArguments(unboundParameterTypes, parameters));
 
                         ne.setType((ObjectType) bind(bindings, capturing != null ? capturing : neObjectType));
                     }

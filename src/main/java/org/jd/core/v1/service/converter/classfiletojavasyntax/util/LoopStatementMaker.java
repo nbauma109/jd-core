@@ -1035,7 +1035,7 @@ public final class LoopStatementMaker {
                     // (any list gives 'Object' elements: without a cast, the one which the elements added later give type arguments stays compatible)
                     list = new CastExpression(TYPE_ITERABLE.createType(iterableElementType(item.getType())), list);
                 }
-            } else {
+            } else if (!(listType.getTypeArguments() instanceof WildcardSuperTypeArgument)) {
                 CreateTypeFromTypeArgumentVisitor visitor2 = new CreateTypeFromTypeArgumentVisitor();
                 listType.getTypeArguments().accept(visitor2);
                 type = visitor2.getType();

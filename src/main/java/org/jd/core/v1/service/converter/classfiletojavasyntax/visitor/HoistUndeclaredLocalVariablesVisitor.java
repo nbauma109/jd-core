@@ -37,6 +37,7 @@ import org.jd.core.v1.model.javasyntax.statement.LocalVariableDeclarationStateme
 import org.jd.core.v1.model.javasyntax.statement.Statement;
 import org.jd.core.v1.model.javasyntax.statement.Statements;
 import org.jd.core.v1.model.javasyntax.statement.SwitchStatement;
+import org.jd.core.v1.model.javasyntax.statement.TryStatement;
 import org.jd.core.v1.model.javasyntax.statement.WhileStatement;
 import org.jd.core.v1.model.javasyntax.type.Type;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.model.javasyntax.declaration.ClassFileLocalVariableDeclarator;
@@ -334,6 +335,15 @@ public class HoistUndeclaredLocalVariablesVisitor extends AbstractJavaSyntaxVisi
             // exact instruction proves that the preceding update belongs on the continue path.
             return jumpTargetOffset == localVariableOperandOffset - 1
                     || jumpTargetOffset == localVariableOperandOffset - 5;
+        }
+
+        @Override
+        public void visit(TryStatement.CatchClause statement) {
+            Map<String, Boolean> previousSeenDeclarations = new LinkedHashMap<>(seenDeclarations);
+            seenDeclarations.put(key(statement.getName(), statement.getType().getDescriptor()), Boolean.TRUE);
+            super.visit(statement);
+            seenDeclarations.clear();
+            seenDeclarations.putAll(previousSeenDeclarations);
         }
 
         @Override

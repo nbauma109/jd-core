@@ -627,8 +627,8 @@ public abstract class ControlFlowGraphReducer {
         }
 
         if (next.matchType(TYPE_CONDITIONAL_BRANCH|GROUP_CONDITION)) {
-            // Test line numbers (allow a single comment/blank line inside a multi-line '||' condition,
-            // where 'next.getNext() == branch' distinguishes it from nested 'if (a) { if (b) ... }')
+            // Test line numbers (allow a single comment or blank line inside a multi-line disjunction,
+            // where 'next.getNext() == branch' distinguishes it from nested conditionals)
             int lineNumber1 = basicBlock.getLastLineNumber();
             int lineNumber2 = next.getFirstLineNumber();
 

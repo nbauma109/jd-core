@@ -261,4 +261,29 @@ public class EcjControlFlowRegressionTest extends AbstractJdTest {
                 """;
         roundTrip("MultiLineConditionComment", source);
     }
+
+    /**
+     * A multi-line negated-left disjunction ('!a || b') with a comment line between operands
+     * exercises the 'branch'-chain aggregation path as well.
+     */
+    @Test
+    public void testMultiLineNegatedDisjunctionWithCommentGap() throws Exception {
+        String source = """
+                public class MultiLineNegatedDisjunction {
+                    static int check(boolean a, boolean b, int v) {
+                        if (!a
+                                // comment between operands
+                                || b) {
+                            return v + 1;
+                        }
+                        return v - 1;
+                    }
+
+                    public static Object run() {
+                        return check(false, false, 10) + ":" + check(true, false, 10) + ":" + check(true, true, 10);
+                    }
+                }
+                """;
+        roundTrip("MultiLineNegatedDisjunction", source);
+    }
 }

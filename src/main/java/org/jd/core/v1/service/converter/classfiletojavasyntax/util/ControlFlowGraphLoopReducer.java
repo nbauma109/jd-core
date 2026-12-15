@@ -264,7 +264,10 @@ public final class ControlFlowGraphLoopReducer {
                     if (innerEnd != null && (innerLoop.getEnd().getIndex() < 0 || !memberIndexes.get(innerLoop.getEnd().getIndex()))) {
                         innerLoop.setEnd(innerEnd);
                     }
-                    loops.add(innerLoop);
+                    Loop outerLoop = loops.getLast();
+                    if (!innerLoop.getMembers().equals(outerLoop.getMembers()) || innerLoop.getEnd() != outerLoop.getEnd()) {
+                        loops.add(innerLoop);
+                    }
                 }
             }
         }

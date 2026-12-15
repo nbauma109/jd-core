@@ -1032,6 +1032,7 @@ public class StatementMaker {
     private void makeSwitchBlocks(WatchDog watchdog, List<BasicBlock.SwitchCase> switchCases, SwitchStatement switchStatement,
             Type selectorType, DefaultStack<Expression> entryStack, Statements jumps, TypeSwitchContext typeSwitch) {
         List<SwitchStatement.Block> blocks = switchStatement.getBlocks();
+        Set<WatchDog.Link> walkedBeforeSwitch = watchdog.snapshot();
 
         for (int i = 0, len = switchCases.size(); i < len; i++) {
             BasicBlock.SwitchCase sc = switchCases.get(i);
@@ -1045,6 +1046,7 @@ public class StatementMaker {
             Statements subStatements = new Statements();
 
             stack.copy(entryStack);
+            watchdog.restore(walkedBeforeSwitch);
             makeStatements(watchdog, bb, subStatements, jumps);
             replacePreOperatorWithPostOperator(subStatements);
             AbstractLocalVariable patternVariable = extractPatternBinding(typeSwitch, subStatements);

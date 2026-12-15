@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Set;
 
 import static org.jd.core.v1.service.converter.classfiletojavasyntax.model.cfg.BasicBlock.TYPE_CONDITIONAL_BRANCH;
+import static org.jd.core.v1.service.converter.classfiletojavasyntax.model.cfg.BasicBlock.TYPE_GOTO_IN_TERNARY_OPERATOR;
 import static org.jd.core.v1.service.converter.classfiletojavasyntax.model.cfg.BasicBlock.TYPE_RETURN;
 import static org.jd.core.v1.service.converter.classfiletojavasyntax.model.cfg.BasicBlock.TYPE_RETURN_VALUE;
 import static org.jd.core.v1.service.converter.classfiletojavasyntax.model.cfg.BasicBlock.TYPE_STATEMENTS;
@@ -104,7 +105,8 @@ public class DuplicateMergeCFGReducer extends CmpDepthCFGReducer {
                     || (!deferStatementMerges && target.matchType(TYPE_STATEMENTS));
             boolean forced = forcedOffsets.contains(target.getFromOffset());
 
-            if ((!matchesNaturally && !forced) || target.getPredecessors().size() <= 1) {
+            if ((!matchesNaturally && !forced) || target.getPredecessors().size() <= 1
+                    || target.getPredecessors().stream().anyMatch(p -> p.getType() == TYPE_GOTO_IN_TERNARY_OPERATOR)) {
                 continue;
             }
 
@@ -146,7 +148,9 @@ public class DuplicateMergeCFGReducer extends CmpDepthCFGReducer {
     }
 
     private BasicBlock detachOneEdge(BasicBlock predecessor, BasicBlock target, boolean forceDuplicate) {
-        if (!forceDuplicate && target.matchType(TYPE_STATEMENTS | TYPE_TERNARY_OPERATOR)) {
+        if (!forceDuplicate && target.matchType(TYPE_STATEMENTS | TYPE_TERNARY_OPERATOR)
+                && (!target.matchType(TYPE_STATEMENTS)
+                        || org.jd.core.v1.service.converter.classfiletojavasyntax.util.ByteCodeUtil.evalStackDepth(target) == 0)) {
             return predecessor.getControlFlowGraph().newJumpBasicBlock(predecessor, target);
         }
         return duplicateForSinglePredecessor(predecessor, target);

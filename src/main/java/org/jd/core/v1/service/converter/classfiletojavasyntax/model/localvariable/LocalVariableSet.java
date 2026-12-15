@@ -10,6 +10,8 @@ package org.jd.core.v1.service.converter.classfiletojavasyntax.model.localvariab
 import org.jd.core.v1.model.javasyntax.type.GenericType;
 import org.jd.core.v1.model.javasyntax.type.ObjectType;
 
+import java.util.Objects;
+
 public class LocalVariableSet {
     private AbstractLocalVariable[] array = new AbstractLocalVariable[10];
     private int size;
@@ -99,6 +101,24 @@ public class LocalVariableSet {
         }
 
         return null;
+    }
+
+    /** @return true if a variable of the slot starts at the instruction which follows the store at this offset: it is the next range of the variable which is assigned */
+    public boolean startsRightAfter(int index, int offset, AbstractLocalVariable existing) {
+        if (existing == null) {
+            return false;
+        }
+        AbstractLocalVariable lv = index < array.length ? array[index] : null;
+
+        while (lv != null) {
+            if (offset < lv.getFromOffset() && lv.getFromOffset() <= offset + 3
+                    && Objects.equals(lv.getName(), existing.getName())
+                    && Objects.equals(lv.getType(), existing.getType())) {
+                return true;
+            }
+            lv = lv.getNext();
+        }
+        return false;
     }
 
     public AbstractLocalVariable get(int index, int offset) {

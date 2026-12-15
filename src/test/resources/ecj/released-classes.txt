@@ -13,7 +13,6 @@ org/eclipse/jdt/internal/compiler/ast/FakedTrackingVariable
 org/eclipse/jdt/internal/compiler/ast/ForeachStatement
 org/eclipse/jdt/internal/compiler/ast/LocalDeclaration
 org/eclipse/jdt/internal/compiler/ast/OR_OR_Expression
-org/eclipse/jdt/internal/compiler/ast/Pattern
 org/eclipse/jdt/internal/compiler/ast/SwitchStatement
 org/eclipse/jdt/internal/compiler/classfmt/ExternalAnnotationProvider
 org/eclipse/jdt/internal/compiler/lookup/ImplicitNullAnnotationVerifier

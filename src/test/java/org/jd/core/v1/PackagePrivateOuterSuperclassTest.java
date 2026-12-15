@@ -197,7 +197,7 @@ public class PackagePrivateOuterSuperclassTest {
 
         InMemoryClassLoader unrelated = new InMemoryClassLoader();
         assertTrue(CompilerUtil.compile("1.8", unrelated,
-                new InMemoryJavaSourceFileObject("p1/PublicSub", "package p1; public class PublicSub {}")));
+                new InMemoryJavaSourceFileObject("p1/PublicSub", "package p1; class PublicSub {}")));
         Loader unrelatedLoader = new Loader() {
             @Override
             public boolean canLoad(String internalName) {

@@ -125,14 +125,17 @@ public class DuplicateMergeCFGReducerTest {
         ConstantPool constants = pool.getFinalConstantPool();
 
         // 11 branches jumping to a shared TYPE_CONDITIONAL_BRANCH at offset 44, followed by
-        // an unreducible TYPE_STATEMENTS merge at offset 56.
+        // an unreducible TYPE_STATEMENTS merge at offset 59.
         // 0..43:  11 * (iload_0 [1], ifeq 44 [3]) = 44 bytes
-        // 44:     iload_0 (1), ifeq 60 (3 -> +15) -> 48
-        // 48:     iload_0 (1), ifeq 56 (3 -> +7)  -> 52
-        // 52:     nop (1), goto 56 (3 -> +3)      -> 56
-        // 56:     iinc 1, 1 (3), nop (1)          -> 60
-        // 60:     return (1)
-        byte[] bytecode = new byte[61];
+        // 44:     iload_0 (1), ifeq 59 (3 -> +14)
+        // 48:     iload_0 (1), ifeq 62 (3 -> +13)
+        // 52:     iload_0 (1), ifeq 66 (3 -> +13)
+        // 56:     goto 59 (3 -> +3)
+        // 59:     iinc 1, 1 (3)   -> TYPE_STATEMENTS with 2 predecessors (44, 56)
+        // 62:     iload_0 (1), ifeq 67 (3 -> +4)
+        // 66:     return (1)
+        // 67:     return (1)
+        byte[] bytecode = new byte[68];
         for (int i = 0; i < 11; i++) {
             int pos = i * 4;
             int rel = 44 - (pos + 1);
@@ -144,20 +147,27 @@ public class DuplicateMergeCFGReducerTest {
         bytecode[44] = (byte) Const.ILOAD_0;
         bytecode[45] = (byte) Const.IFEQ;
         bytecode[46] = 0;
-        bytecode[47] = 15; // 45 + 15 = 60
+        bytecode[47] = 14; // 45 + 14 = 59
         bytecode[48] = (byte) Const.ILOAD_0;
         bytecode[49] = (byte) Const.IFEQ;
         bytecode[50] = 0;
-        bytecode[51] = 7;  // 49 + 7 = 56
-        bytecode[52] = (byte) Const.NOP;
-        bytecode[53] = (byte) Const.GOTO;
+        bytecode[51] = 13; // 49 + 13 = 62
+        bytecode[52] = (byte) Const.ILOAD_0;
+        bytecode[53] = (byte) Const.IFEQ;
         bytecode[54] = 0;
-        bytecode[55] = 3;  // 53 + 3 = 56
-        bytecode[56] = (byte) Const.IINC;
-        bytecode[57] = 1;
-        bytecode[58] = 1;
-        bytecode[59] = (byte) Const.NOP;
-        bytecode[60] = (byte) Const.RETURN;
+        bytecode[55] = 13; // 53 + 13 = 66
+        bytecode[56] = (byte) Const.GOTO;
+        bytecode[57] = 0;
+        bytecode[58] = 3;  // 56 + 3 = 59
+        bytecode[59] = (byte) Const.IINC;
+        bytecode[60] = 1;
+        bytecode[61] = 1;
+        bytecode[62] = (byte) Const.ILOAD_0;
+        bytecode[63] = (byte) Const.IFEQ;
+        bytecode[64] = 0;
+        bytecode[65] = 4;  // 63 + 4 = 67
+        bytecode[66] = (byte) Const.RETURN;
+        bytecode[67] = (byte) Const.RETURN;
 
         Code code = new Code(attributeName, 12 + bytecode.length, 2, 3, bytecode, null, new Attribute[0], constants);
         Method method = new Method(Const.ACC_PUBLIC | Const.ACC_STATIC, name, descriptor, new Attribute[] { code }, constants);

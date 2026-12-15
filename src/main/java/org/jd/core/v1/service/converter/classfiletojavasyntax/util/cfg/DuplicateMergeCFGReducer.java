@@ -50,7 +50,17 @@ public class DuplicateMergeCFGReducer extends CmpDepthCFGReducer {
     private static final int AUTOMATIC_SPLIT_TYPES = TYPE_RETURN | TYPE_RETURN_VALUE | TYPE_THROW | TYPE_TERNARY_OPERATOR;
 
     private final Set<Integer> forcedDuplicateOffsets = new HashSet<>();
+    /** true to copy the statements which several blocks reach into each of them, instead of jumping to them: no 'break' or label is needed then */
+    private final boolean duplicateStatementMerges;
     private final Set<Integer> unreducibleOffsets = new HashSet<>();
+
+    public DuplicateMergeCFGReducer() {
+        this(false);
+    }
+
+    public DuplicateMergeCFGReducer(boolean duplicateStatementMerges) {
+        this.duplicateStatementMerges = duplicateStatementMerges;
+    }
 
     @Override
     public boolean reduce(Method method) {
@@ -60,7 +70,7 @@ public class DuplicateMergeCFGReducer extends CmpDepthCFGReducer {
             rebuildControlFlowGraph(method);
 
             ControlFlowGraph cfg = getControlFlowGraph();
-            boolean deferStatementMerges = hasLargeConditionalMerge(cfg);
+            boolean deferStatementMerges = !duplicateStatementMerges && hasLargeConditionalMerge(cfg);
             splitMultiPredecessorMerges(cfg, forcedOffsets, deferStatementMerges);
 
             BasicBlock start = cfg.getStart();
@@ -150,7 +160,7 @@ public class DuplicateMergeCFGReducer extends CmpDepthCFGReducer {
     private BasicBlock detachOneEdge(BasicBlock predecessor, BasicBlock target, boolean forceDuplicate) {
         if (!forceDuplicate && target.matchType(TYPE_STATEMENTS | TYPE_TERNARY_OPERATOR)
                 && (!target.matchType(TYPE_STATEMENTS)
-                        || org.jd.core.v1.service.converter.classfiletojavasyntax.util.ByteCodeUtil.evalStackDepth(target) == 0)) {
+                        || !duplicateStatementMerges && org.jd.core.v1.service.converter.classfiletojavasyntax.util.ByteCodeUtil.evalStackDepth(target) == 0)) {
             return predecessor.getControlFlowGraph().newJumpBasicBlock(predecessor, target);
         }
         return duplicateForSinglePredecessor(predecessor, target);
@@ -169,6 +179,7 @@ public class DuplicateMergeCFGReducer extends CmpDepthCFGReducer {
 
     @Override
     public String getLabel() {
-        return "Show Control Flow Graph with duplicated unreducible merge points";
+        return duplicateStatementMerges ? "Show Control Flow Graph with duplicated statements of the merge points"
+                : "Show Control Flow Graph with duplicated unreducible merge points";
     }
 }

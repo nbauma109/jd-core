@@ -383,7 +383,7 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
                 "-Dtests.dir=" + new File(repositoryDir, "org.eclipse.jdt.core.tests.compiler"),
                 "-Dreleased.jar=" + releasedJar,
                 "-Djdtcore.unsigned.jar=" + unsignedCore,
-                "-Dtest=org.eclipse.jdt.core.tests.compiler.regression.SwitchTest")));
+                "-Dtest=org.eclipse.jdt.core.tests.compiler.regression.SwitchTest,org.eclipse.jdt.core.tests.compiler.regression.PatternMatching16Test")));
     }
 
     /** @return true if the entry of the jar is the class file of one of the types, or of a type nested in one of them */

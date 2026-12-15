@@ -15,6 +15,8 @@ import org.apache.bcel.generic.ConstantPoolGen;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.model.cfg.BasicBlock;
 import org.junit.Test;
 
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertTrue;
 
 public class DuplicateMergeCFGReducerTest {
@@ -174,5 +176,35 @@ public class DuplicateMergeCFGReducerTest {
 
         DuplicateMergeCFGReducer reducer = new DuplicateMergeCFGReducer();
         assertTrue(reducer.reduce(method));
+    }
+
+    /** A statement merge which several blocks reach is a jump for all but one of them, or a copy of the statements if the reducer is asked for it */
+    @Test
+    public void testStatementMergeIsCopiedOnlyWhenAsked() {
+        // 0: iload_0, 1: ifeq 7, 4: iinc 1 1, 7: iinc 1 2 (reached by the condition and by the block before it), 10: return
+        byte[] bytecode = {
+                (byte) Const.ILOAD_0,
+                (byte) Const.IFEQ, 0, 6,
+                (byte) Const.IINC, 1, 1,
+                (byte) Const.IINC, 1, 2,
+                (byte) Const.RETURN
+        };
+
+        assertTrue(hasJump(new DuplicateMergeCFGReducer(), bytecode));
+        assertFalse(hasJump(new DuplicateMergeCFGReducer(true), bytecode));
+        assertNotEquals(new DuplicateMergeCFGReducer().getLabel(), new DuplicateMergeCFGReducer(true).getLabel());
+    }
+
+    private static boolean hasJump(DuplicateMergeCFGReducer reducer, byte[] bytecode) {
+        ConstantPoolGen pool = new ConstantPoolGen();
+        int name = pool.addUtf8("testMerge");
+        int descriptor = pool.addUtf8("(I)V");
+        int attributeName = pool.addUtf8("Code");
+        ConstantPool constants = pool.getFinalConstantPool();
+        Code code = new Code(attributeName, 12 + bytecode.length, 2, 3, bytecode, null, new Attribute[0], constants);
+        Method method = new Method(Const.ACC_PUBLIC | Const.ACC_STATIC, name, descriptor, new Attribute[] { code }, constants);
+
+        assertTrue(reducer.reduce(method));
+        return reducer.getControlFlowGraph().getBasicBlocks().stream().anyMatch(bb -> bb.getType() == BasicBlock.TYPE_JUMP);
     }
 }

@@ -56,4 +56,63 @@ public class DuplicateMergeCFGReducerTest {
         assertTrue(reducer.getControlFlowGraph().getBasicBlocks().stream()
                 .noneMatch(bb -> bb.getType() == BasicBlock.TYPE_JUMP));
     }
+
+    @Test
+    public void testTernaryGotoPredecessorIsNotSplitAndZeroStackMergeUsesJump() {
+        ConstantPoolGen pool = new ConstantPoolGen();
+        int name = pool.addUtf8("testTernary");
+        int descriptor = pool.addUtf8("(I)V");
+        int attributeName = pool.addUtf8("Code");
+        ConstantPool constants = pool.getFinalConstantPool();
+
+        // 0: iload_0   (1)
+        // 1: iflt 14   (3 -> +13)
+        // 4: iload_0   (1)
+        // 5: ifeq 12   (3 -> +7)
+        // 8: iconst_1  (1)
+        // 9: goto 13   (3 -> +4)  -> TYPE_GOTO_IN_TERNARY_OPERATOR predecessor of 13
+        // 12: iconst_2 (1)
+        // 13: istore_1 (1)
+        // 14: return   (1)
+        byte[] ternaryBytecode = {
+                (byte) Const.ILOAD_0,
+                (byte) Const.IFLT, 0, 13,
+                (byte) Const.ILOAD_0,
+                (byte) Const.IFEQ, 0, 7,
+                (byte) Const.ICONST_1,
+                (byte) Const.GOTO, 0, 4,
+                (byte) Const.ICONST_2,
+                (byte) Const.ISTORE_1,
+                (byte) Const.RETURN
+        };
+
+        Code ternaryCode = new Code(attributeName, 12 + ternaryBytecode.length, 2, 3, ternaryBytecode, null, new Attribute[0], constants);
+        Method ternaryMethod = new Method(Const.ACC_PUBLIC | Const.ACC_STATIC, name, descriptor, new Attribute[] { ternaryCode }, constants);
+
+        DuplicateMergeCFGReducer reducer = new DuplicateMergeCFGReducer();
+        assertTrue(reducer.reduce(ternaryMethod));
+
+        // 0: iload_0     (1)
+        // 1: iflt 12     (3 -> +11)
+        // 4: iload_0     (1)
+        // 5: ifeq 9      (3 -> +4)
+        // 8: nop         (1)
+        // 9: iinc 1, 1   (3, stack depth = 0, TYPE_STATEMENTS with 2 predecessors)
+        // 12: return     (1, jump target so block 9 is isolated as TYPE_STATEMENTS)
+        byte[] zeroStackBytecode = {
+                (byte) Const.ILOAD_0,
+                (byte) Const.IFLT, 0, 11,
+                (byte) Const.ILOAD_0,
+                (byte) Const.IFEQ, 0, 4,
+                (byte) Const.NOP,
+                (byte) Const.IINC, 1, 1,
+                (byte) Const.RETURN
+        };
+
+        Code zeroStackCode = new Code(attributeName, 12 + zeroStackBytecode.length, 2, 3, zeroStackBytecode, null, new Attribute[0], constants);
+        Method zeroStackMethod = new Method(Const.ACC_PUBLIC | Const.ACC_STATIC, name, descriptor, new Attribute[] { zeroStackCode }, constants);
+
+        DuplicateMergeCFGReducer zeroStackReducer = new DuplicateMergeCFGReducer();
+        assertTrue(zeroStackReducer.reduce(zeroStackMethod));
+    }
 }

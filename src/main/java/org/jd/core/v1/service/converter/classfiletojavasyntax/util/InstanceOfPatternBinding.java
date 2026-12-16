@@ -58,7 +58,6 @@ import static org.apache.bcel.Const.ASTORE_0;
 import static org.apache.bcel.Const.ASTORE_3;
 import static org.apache.bcel.Const.CHECKCAST;
 import static org.apache.bcel.Const.GETFIELD;
-import static org.apache.bcel.Const.GETSTATIC;
 import static org.apache.bcel.Const.IFEQ;
 import static org.apache.bcel.Const.GOTO_W;
 import static org.apache.bcel.Const.IFNONNULL;
@@ -788,7 +787,7 @@ public record InstanceOfPatternBinding(int storeIndex, int storeOffset, int stor
     }
 
     private static int instructionLength(int opcode) {
-        if (opcode == CHECKCAST || opcode == GETFIELD || opcode == GETSTATIC) {
+        if (opcode == CHECKCAST || opcode == GETFIELD) {
             return 3;
         }
         return opcode == ALOAD || opcode == ASTORE ? 2 : 1;
@@ -841,23 +840,26 @@ public record InstanceOfPatternBinding(int storeIndex, int storeOffset, int stor
         return (code[offset] & 255) << 24 | (code[offset + 1] & 255) << 16 | (code[offset + 2] & 255) << 8 | code[offset + 3] & 255;
     }
 
-    private static InstanceOfPatternBinding match(byte[] code, boolean[] starts, int instanceOfOffset) {
-        // The operand of 'instanceof' is a local variable
+    /** @return the length of the instructions which read the operand again to bind the variable, -1 if they are not the ones of the test: a local variable, or the field which the test reads */
+    private static int reloadLength(byte[] code, boolean[] starts, int instanceOfOffset) {
         int operandIndex = operandIndex(code, starts, instanceOfOffset);
         int offset = instanceOfOffset + 6;
-        int loadLength;
 
-        if (operandIndex < 0) {
-            // or a field, which the binding reads again
-            loadLength = fieldOperandLength(code, starts, instanceOfOffset);
-            if (loadLength < 0 || offset + loadLength + 3 >= code.length || !isSameCode(code, instanceOfOffset - loadLength, offset, loadLength)) {
-                return null;
-            }
-        } else {
-            loadLength = (code[offset] & 255) == ALOAD ? 2 : 1;
-            if (loadedIndex(code, offset) != operandIndex || offset + loadLength + 3 >= code.length) {
-                return null;
-            }
+        if (operandIndex >= 0) {
+            return loadedIndex(code, offset) == operandIndex ? ((code[offset] & 255) == ALOAD ? 2 : 1) : -1;
+        }
+
+        int length = fieldOperandLength(code, starts, instanceOfOffset);
+
+        return length >= 0 && offset + length < code.length && isSameCode(code, instanceOfOffset - length, offset, length) ? length : -1;
+    }
+
+    private static InstanceOfPatternBinding match(byte[] code, boolean[] starts, int instanceOfOffset) {
+        int offset = instanceOfOffset + 6;
+        int loadLength = reloadLength(code, starts, instanceOfOffset);
+
+        if (loadLength < 0 || offset + loadLength + 3 >= code.length) {
+            return null;
         }
 
         int checkcastOffset = offset + loadLength;
@@ -889,7 +891,7 @@ public record InstanceOfPatternBinding(int storeIndex, int storeOffset, int stor
     }
 
     /**
-     * @return the length of the instructions which read a field before 'instanceof' ('aload v; getfield f' or 'getstatic f'): the Eclipse compiler reads it again to bind the
+     * @return the length of the instructions which read a field before 'instanceof' ('aload v; getfield f'): the Eclipse compiler reads it again to bind the
      *         variable of the pattern, instead of keeping the value; -1 if the operand is not a field
      */
     private static int fieldOperandLength(byte[] code, boolean[] starts, int instanceOfOffset) {
@@ -897,9 +899,6 @@ public record InstanceOfPatternBinding(int storeIndex, int storeOffset, int stor
 
         if (field < 0 || !starts[field]) {
             return -1;
-        }
-        if ((code[field] & 255) == GETSTATIC) {
-            return 3;
         }
         int ownerLength = (code[field] & 255) == GETFIELD ? ownerLoadLength(code, starts, field) : 0;
 
@@ -932,7 +931,7 @@ public record InstanceOfPatternBinding(int storeIndex, int storeOffset, int stor
     private static boolean isFieldOperand(byte[] code, int instanceOfOffset) {
         int opcode = decoded(code).list().findHandle(instanceOfOffset).getPrev().getInstruction().getOpcode();
 
-        return opcode == GETFIELD || opcode == GETSTATIC;
+        return opcode == GETFIELD;
     }
 
     /** @return the index of the local variable which is loaded by the instruction which precedes 'instanceof', -1 if it is no load */

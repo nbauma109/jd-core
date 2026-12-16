@@ -1306,6 +1306,40 @@ public final class LoopStatementMaker {
             update.accept(visitor);
         }
 
+        if (update != null && statements != null) {
+            for (Expression expression : update) {
+                removeCopiesOfUpdate(statements, expression);
+            }
+        }
+
         return new ClassFileForStatement(fromOffset, toOffset, init, condition, update, statements);
+    }
+
+    /**
+     * The update 'i++' of a 'for' runs before each of its 'continue': the copies of the update which the compiler's code has before the 'continue'
+     * (the ones of a nested loop, which jump to the update) are the update of the loop. They are the instruction of the update itself, at its offset: an
+     * 'i++; continue;' which the source holds is another instruction.
+     */
+    private static void removeCopiesOfUpdate(BaseStatement statements, Expression update) {
+        int offset = update.isPostOperatorExpression() ? offsetOfUpdate(update) : -1;
+
+        if (offset >= 0) {
+            statements.accept(new AbstractJavaSyntaxVisitor() {
+                @Override
+                public void visit(Statements list) {
+                    for (int i = list.size() - 2; i >= 0; i--) {
+                        Statement statement = list.get(i);
+                        Statement next = list.get(i + 1);
+
+                        if (statement.isExpressionStatement() && statement.getExpression().isPostOperatorExpression()
+                         && offsetOfUpdate(statement.getExpression()) == offset
+                         && (next.isContinueStatement() || next instanceof ClassFileBreakContinueStatement)) {
+                            list.remove(i);
+                        }
+                    }
+                    super.visit(list);
+                }
+            });
+        }
     }
 }

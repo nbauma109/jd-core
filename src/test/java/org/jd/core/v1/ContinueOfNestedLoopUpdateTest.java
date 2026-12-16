@@ -119,4 +119,36 @@ public class ContinueOfNestedLoopUpdateTest extends AbstractJdTest {
                     }
                 """);
     }
+
+    /** The update 'index++' of a 'for' is also the one which a 'continue' of a nested loop runs: it is not written before that 'continue' too */
+    @Test(timeout = 120000)
+    public void testForWithTheUpdateRunByAContinueOfANestedLoop() throws Exception {
+        roundTrip("ForWithUpdate", """
+                    static int find(int[] types, int[][] stack) {
+                        int end = types.length;
+                        int index;
+                        outer: for (index = 0; index < end - 1; index++) {
+                            if (types[index] > 0 && types[index + 1] >= 0) {
+                                for (int other = index + 2; other < end; ) {
+                                    int c = types[other];
+                                    if (c == 0) {
+                                        break;
+                                    }
+                                    if (c >= 1) {
+                                        if (c > 2) {
+                                            continue outer;
+                                        }
+                                        other++;
+                                        continue;
+                                    }
+                                    continue outer;
+                                }
+                                end = index;
+                                break;
+                            }
+                        }
+                        return end * 10 + index + stack.length;
+                    }
+                """);
+    }
 }

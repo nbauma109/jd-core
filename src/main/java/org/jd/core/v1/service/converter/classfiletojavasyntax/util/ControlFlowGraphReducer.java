@@ -2136,6 +2136,8 @@ public abstract class ControlFlowGraphReducer {
         preferredReducers.add(new SkippedMergeCFGReducer(true));
         preferredReducers.add(new SkippedMergeCFGReducer(false, true));
         preferredReducers.add(new SkippedMergeCFGReducer(true, true));
+        preferredReducers.add(new SkippedMergeCFGReducer(false, false, false));
+        preferredReducers.add(new SkippedMergeCFGReducer(true, false, false));
         preferredReducers.add(new DuplicateMergeCFGReducer());
         preferredReducers.add(new DuplicateMergeCFGReducer(true));
         return preferredReducers;

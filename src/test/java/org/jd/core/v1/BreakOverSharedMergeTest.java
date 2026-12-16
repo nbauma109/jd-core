@@ -269,4 +269,247 @@ public class BreakOverSharedMergeTest extends AbstractJdTest {
 
         assertFalse(printed, printed.contains("break"));
     }
+
+    /** @return a class whose method 'run' calls 'h' with every combination of the flags and prints what it does */
+    private static String leavingALoop(String name, String body, String tail) {
+        return """
+                public class %s {
+                    static class Ctx {
+                        Ctx parent;
+                    }
+                    StringBuilder out = new StringBuilder();
+                    Object tracker;
+                    Object other;
+                    Ctx tc;
+                    Object analyse(Object a) {
+                        out.append('a');
+                        return a;
+                    }
+                    void mark(Object o) {
+                        out.append('m');
+                    }
+                    void h(Object rhs, Ctx flow, boolean ann, boolean pre) {
+                %s
+                    }
+                    public static Object run() {
+                        StringBuilder all = new StringBuilder();
+                        for (int i = 0; i < 64; i++) {
+                            %s t = new %s();
+                            Ctx deep = new Ctx();
+                            deep.parent = new Ctx();
+                            deep.parent.parent = new Ctx();
+                            t.tc = (i & 8) != 0 ? ((i & 16) != 0 ? deep.parent : new Ctx()) : null;
+                            t.tracker = (i & 4) != 0 ? "t" : null;
+                            t.other = (i & 32) != 0 ? "o" : null;
+                            t.h("r", deep, (i & 1) != 0, (i & 2) != 0);
+                            all.append(t.out).append(' ');
+                        }
+                        return all.toString();
+                    }
+                }
+                """.formatted(name, body, name, name);
+    }
+
+    /** A 'break' out of a loop leaves the whole method: it is a 'return', there is no label which could end where the method does */
+    @Test
+    public void testBreakOutOfALoopToTheEndOfTheMethod() throws Exception {
+        roundTripSame("LoopToEnd", leavingALoop("LoopToEnd", """
+                        if (pre) {
+                            this.tracker = rhs;
+                        } else if (this.tracker != null) {
+                            Ctx cur = flow;
+                            check: {
+                                if (tc != null) {
+                                    while (cur != null) {
+                                        if (tc == cur) {
+                                            break check;
+                                        }
+                                        cur = cur.parent;
+                                    }
+                                }
+                                this.tracker = analyse(rhs);
+                            }
+                        } else {
+                            if (!ann) {
+                                mark(rhs);
+                            }
+                        }""", ""));
+    }
+
+    /** The code which follows is copied into another branch which returns, and a 'break' out of a loop goes to the copy which every path reaches */
+    @Test
+    public void testBreakOutOfALoopToCopiedCode() throws Exception {
+        roundTripSame("LoopToCopy", """
+                public class LoopToCopy {
+                    static class Ctx {
+                        Ctx parent;
+                    }
+                    static class T {
+                        Object cur;
+                        boolean owned;
+                        Ctx tc;
+                        int st;
+                    }
+                    StringBuilder out = new StringBuilder();
+                    Object closeTracker;
+                    T rt;
+                    void attach(T t, Object o) {
+                        out.append('t');
+                    }
+                    void markNull(T t) {
+                        out.append('n');
+                    }
+                    void report(Object o) {
+                        out.append('r');
+                    }
+                    Object analyse(Object a, T prev) {
+                        out.append('a');
+                        return a;
+                    }
+                    void h(Object rhs, Object loc, Object location, T prevTracker, T disc, boolean ann, Ctx flow) {
+                        rhsAnalysis:
+                        if (rhs != null) {
+                            T t = rt;
+                            if (t != null) {
+                                if (this.closeTracker == null) {
+                                    if (t.cur == location) {
+                                        t.st &= 5;
+                                    }
+                                } else {
+                                    if (rhs instanceof String || rhs instanceof Integer || rhs instanceof Long || rhs instanceof Number) {
+                                        if (t == disc)
+                                            return;
+                                        if (this.closeTracker == t && t.owned) {
+                                            break rhsAnalysis;
+                                        }
+                                    }
+                                    attach(t, loc);
+                                }
+                            } else if (prevTracker != null) {
+                                Ctx cur = flow;
+                                check: {
+                                    if (prevTracker.tc != null) {
+                                        while (cur != null) {
+                                            if (prevTracker.tc == cur) {
+                                                break check;
+                                            }
+                                            cur = cur.parent;
+                                        }
+                                    }
+                                    this.closeTracker = analyse(rhs, prevTracker);
+                                }
+                            } else {
+                                if (rt != null) {
+                                    if (!ann) {
+                                        if ((rt.st & 7) == 0)
+                                            markNull(rt);
+                                    }
+                                }
+                            }
+                        }
+                        if (disc != null) {
+                            if (disc.cur != null && disc.cur == flow) {
+                                report(disc);
+                            } else {
+                                out.append(disc.st);
+                            }
+                        }
+                    }
+                    public static Object run() {
+                        StringBuilder all = new StringBuilder();
+                        for (int i = 0; i < 1024; i++) {
+                            LoopToCopy x = new LoopToCopy();
+                            Ctx deep = new Ctx();
+                            deep.parent = new Ctx();
+                            T disc = new T();
+                            T prev = new T();
+                            T cur = new T();
+                            cur.owned = (i & 2) != 0;
+                            cur.cur = (i & 4) != 0 ? "loc" : null;
+                            disc.cur = (i & 8) != 0 ? deep : null;
+                            prev.tc = (i & 16) != 0 ? ((i & 32) != 0 ? deep.parent : new Ctx()) : null;
+                            x.rt = (i & 64) != 0 ? cur : null;
+                            x.closeTracker = (i & 128) != 0 ? ((i & 1) != 0 ? cur : "c") : null;
+                            Object rhs = (i & 256) != 0 ? "r" : ((i & 512) != 0 ? Integer.valueOf(1) : null);
+                            x.h(rhs, "l", "loc", (i & 16) != 0 || (i & 64) == 0 ? prev : null, (i & 1) != 0 && (i & 128) != 0 ? cur : disc, (i & 256) != 0 && (i & 2) != 0, deep);
+                            all.append(x.out).append(' ');
+                        }
+                        return all.toString();
+                    }
+                }
+                """);
+    }
+
+    /**
+     * The statement which follows a chain of conditions is reached by the first of them and by the last, whose other arm leaves the block by a 'break':
+     * it follows the whole 'if', it is not part of it
+     */
+    @Test
+    public void testStatementAfterAnIfWhoseLastConditionBreaks() throws Exception {
+        roundTripSame("AfterIf", """
+                public class AfterIf {
+                    static class T {
+                        Object owned;
+                        int st;
+                        T inner;
+                        Object binding;
+                    }
+                    StringBuilder out = new StringBuilder();
+                    Object closeTracker;
+                    T rt;
+                    void attach(Object o) {
+                        out.append('t');
+                    }
+                    void record(int s) {
+                        out.append('r').append(s);
+                    }
+                    void h(Object rhs, T disc, Object scope, Object other) {
+                        rhsAnalysis:
+                        if (rhs != other) {
+                            T t = rt;
+                            if (this.closeTracker != null) {
+                                if (rhs instanceof String || rhs instanceof Integer || rhs instanceof Long || rhs instanceof Number) {
+                                    if (t == disc)
+                                        return;
+                                    if (this.closeTracker == t && t.owned != null) {
+                                        this.closeTracker = new Object();
+                                        break rhsAnalysis;
+                                    }
+                                }
+                                attach(rhs);
+                            }
+                        }
+                        if (disc != null) {
+                            if (disc.inner != null && disc.inner.binding == scope) {
+                                attach(scope);
+                            } else {
+                                int s = disc.st;
+                                if (s != 0)
+                                    record(s);
+                            }
+                        }
+                    }
+                    public static Object run() {
+                        StringBuilder all = new StringBuilder();
+                        for (int i = 0; i < 512; i++) {
+                            AfterIf x = new AfterIf();
+                            T disc = new T();
+                            T t = new T();
+                            disc.st = (i & 1) != 0 ? 3 : 0;
+                            disc.inner = (i & 2) != 0 ? new T() : null;
+                            if (disc.inner != null) {
+                                disc.inner.binding = (i & 4) != 0 ? "s" : null;
+                            }
+                            t.owned = (i & 8) != 0 ? "o" : null;
+                            x.rt = t;
+                            x.closeTracker = (i & 16) != 0 ? ((i & 32) != 0 ? t : "c") : null;
+                            Object rhs = (i & 64) != 0 ? "r" : ((i & 128) != 0 ? Integer.valueOf(1) : new Object());
+                            x.h(rhs, (i & 256) != 0 ? t : disc, (i & 4) != 0 ? "s" : "z", (i & 1) != 0 ? "q" : null);
+                            all.append(x.out).append(' ');
+                        }
+                        return all.toString();
+                    }
+                }
+                """);
+    }
 }

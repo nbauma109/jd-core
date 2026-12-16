@@ -201,7 +201,7 @@ public class StatementMaker {
      * {@code makeStatements}) - used by {@link #resolveRemainingJumpsWithLabels} to find the label target for
      * a jump by its target offset, rather than by a line number several statements could share.
      */
-    private final Map<Integer, Statement> labeledMergeTargets = new HashMap<>();
+    private final Map<Integer, List<Statement>> labeledMergeTargets = new HashMap<>();
 
     public StatementMaker(TypeMaker typeMaker, LocalVariableMaker localVariableMaker, ClassFileConstructorOrMethodDeclaration comd) {
         ClassFile classFile = comd.getClassFile();
@@ -294,8 +294,7 @@ public class StatementMaker {
         Expression exp2;
 
         int mergeOffset = basicBlock.getFromOffset();
-        boolean captureMergeTarget = !labeledMergeTargets.containsKey(mergeOffset);
-        int sizeBeforeMergeTarget = captureMergeTarget ? statements.size() : -1;
+        int sizeBeforeMergeTarget = statements.size();
 
         switch (basicBlock.getType()) {
             case TYPE_START:
@@ -454,12 +453,12 @@ public class StatementMaker {
                 throw new IllegalStateException("Unexpected basic block: " + basicBlock.getTypeName() + ':' + basicBlock.getIndex());
         }
 
-        if (captureMergeTarget && statements.size() > sizeBeforeMergeTarget) {
+        if (statements.size() > sizeBeforeMergeTarget) {
             // Record the first statement this specific basic block rendered (not any of its 'next' chain,
             // recursed into above) as the label target for this offset - identified by object identity, not
             // by line number, since several statements can share a line and a search "by line" could latch
             // onto the wrong one. See resolveRemainingJumpsWithLabels.
-            labeledMergeTargets.put(mergeOffset, statements.get(sizeBeforeMergeTarget));
+            labeledMergeTargets.computeIfAbsent(mergeOffset, k -> new ArrayList<>()).add(statements.get(sizeBeforeMergeTarget));
         }
     }
 
@@ -2086,23 +2085,33 @@ public class StatementMaker {
     }
 
     private boolean resolveOneOffset(Statements statements, Statements jumps, Entry<Integer, List<ClassFileBreakContinueStatement>> entry) {
-        Statement target = labeledMergeTargets.get(entry.getKey());
+        List<Statement> targets = labeledMergeTargets.get(entry.getKey());
 
-        if (target == null) {
+        if (targets == null) {
             return false;
         }
 
         String label = "labelMerge" + entry.getKey();
 
-        if (!wrapCommonScopeWithLabel(statements, entry.getValue(), target, label)) {
-            return false;
+        // (the code of the target may have been copied: the label goes before the copy which follows the jumps)
+        for (Statement target : targets) {
+            if (wrapCommonScopeWithLabel(statements, entry.getValue(), target, label)) {
+                for (ClassFileBreakContinueStatement statement : entry.getValue()) {
+                    statement.setStatement(new BreakStatement(label));
+                }
+                jumps.removeAll(entry.getValue());
+                return true;
+            }
         }
-
-        for (ClassFileBreakContinueStatement statement : entry.getValue()) {
-            statement.setStatement(new BreakStatement(label));
+        if (targets.get(0).isReturnStatement()) {
+            // no label can wrap the code between the jumps and a 'return': the jumps are 'return' themselves
+            for (ClassFileBreakContinueStatement statement : entry.getValue()) {
+                statement.setStatement(ReturnStatement.RETURN);
+            }
+            jumps.removeAll(entry.getValue());
+            return true;
         }
-        jumps.removeAll(entry.getValue());
-        return true;
+        return false;
     }
 
     /** One step of a path from the statement tree's root down to a specific element: which list it lives in, and at which index. */

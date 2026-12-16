@@ -25,8 +25,16 @@ import org.jd.core.v1.service.converter.classfiletojavasyntax.util.ControlFlowGr
  */
 public class SkippedMergeCFGReducer extends MinDepthCFGReducer {
 
+    /** true to make jumps of more conditions: only tried once the other reducers have failed the method */
+    private final boolean breakBeforeMerges;
+
     public SkippedMergeCFGReducer(boolean preReduce) {
+        this(preReduce, false);
+    }
+
+    public SkippedMergeCFGReducer(boolean preReduce, boolean breakBeforeMerges) {
         super(preReduce);
+        this.breakBeforeMerges = breakBeforeMerges;
     }
 
     @Override
@@ -36,7 +44,7 @@ public class SkippedMergeCFGReducer extends MinDepthCFGReducer {
 
     @Override
     protected void afterPreReduce() {
-        turnJumpsOverMergesIntoStubs(getControlFlowGraph());
+        turnJumpsOverMergesIntoStubs(getControlFlowGraph(), breakBeforeMerges);
         turnConditionalSkipsIntoStubs(getControlFlowGraph());
     }
 

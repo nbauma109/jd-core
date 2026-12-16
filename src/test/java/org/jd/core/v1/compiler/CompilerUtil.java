@@ -71,6 +71,17 @@ public class CompilerUtil {
     }
 
     /**
+     * Compiles with the Eclipse compiler as a build does (not as the IDE does): the values of the unused variables are computed and discarded, which leaves
+     * conditional jumps to the next instruction for a ternary operator whose result is not used
+     *
+     * @return the errors, none if the source compiles
+     */
+    public static List<String> compileWithEclipseDiscardingUnusedValues(String preferredJavaVersion, InMemoryClassLoader classLoader, InMemoryJavaSourceFileObject source)
+            throws Exception {
+        return errorsOf(compileWithCompiler(new EclipseCompiler(), new ArrayList<>(options(preferredJavaVersion)), List.of(source), classLoader), "The Eclipse compiler");
+    }
+
+    /**
      * Compiles with javac only, without printing anything: neither the Eclipse compiler nor a retry is used
      *
      * @return the errors, none if the source compiles

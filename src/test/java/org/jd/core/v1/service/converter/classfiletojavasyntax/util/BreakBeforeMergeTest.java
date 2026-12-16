@@ -216,4 +216,14 @@ public class BreakBeforeMergeTest {
         merge.getPredecessors().add(skipping);
         assertFalse(ControlFlowGraphReducer.jumpsOverAMerge(cfg, skipping, tail));
     }
+
+    /** A condition whose branch edge goes over the merge leaves by a jump */
+    @Test
+    public void testStubbingTheBranchEdgeOverAMerge() {
+        wire(false);
+        merge.getPredecessors().add(skipping);
+        ControlFlowGraphReducer.stubGotosOverMerges(cfg);
+        assertTrue(skipping.getBranch().matchType(BasicBlock.TYPE_JUMP));
+        assertFalse(skipping.getNext().matchType(BasicBlock.TYPE_JUMP));
+    }
 }

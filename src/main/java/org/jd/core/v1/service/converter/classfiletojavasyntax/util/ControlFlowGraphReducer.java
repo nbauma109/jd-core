@@ -123,10 +123,6 @@ public abstract class ControlFlowGraphReducer {
      *
      * @return the offsets of such merges, which must not be split any further
      */
-    protected static Set<Integer> turnJumpsOverMergesIntoStubs(ControlFlowGraph cfg) {
-        return turnJumpsOverMergesIntoStubs(cfg, false, false);
-    }
-
     /**
      * @param breakBeforeMerges true to also make a jump of the conditions which leave the block before statements which reach the merge, or which reach it
      *                          by a condition which skips some code: that is for the methods which are not reduced otherwise, since it changes the
@@ -156,7 +152,7 @@ public abstract class ControlFlowGraphReducer {
      * A statement block ends with a jump forward over a merge to code which other blocks reach (the end of the block which holds the merge): the jump is
      * a 'break' out of that block, not an arm of the conditions which the merge follows.
      */
-    private static void stubGotosOverMerges(ControlFlowGraph cfg) {
+    static void stubGotosOverMerges(ControlFlowGraph cfg) {
         for (BasicBlock jumping : new ArrayList<>(cfg.getBasicBlocks())) {
             if (jumping.matchType(TYPE_STATEMENTS)) {
                 if (jumpsOverAMerge(cfg, jumping, jumping.getNext())) {

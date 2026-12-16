@@ -213,26 +213,23 @@ public abstract class ControlFlowGraphReducer {
      * @return true if the condition leaves for the continuation of the merge, while the statements it skips only reach the merge: the merge
      *         is also reached by those statements, so it follows them rather than being an arm of the condition
      */
-    private static boolean isConditionalBreakBeforeMerge(BasicBlock skipping, BasicBlock merge, BasicBlock tail) {
-        if (!skipping.matchType(TYPE_CONDITIONAL_BRANCH) || merge.getPredecessors().contains(skipping)
-         || (skipping.getNext() == tail) == (skipping.getBranch() == tail) || skipping.getFromOffset() >= merge.getFromOffset()
-         // (the jump to the update of a loop is a 'continue': the construction of the loop is in charge of it)
+    static boolean isConditionalBreakBeforeMerge(BasicBlock skipping, BasicBlock merge, BasicBlock tail) {
+        // (the jump to the update of a loop is a 'continue': the construction of the loop is in charge of it)
+        if (!skipping.matchType(TYPE_CONDITIONAL_BRANCH) || (skipping.getNext() == tail) == (skipping.getBranch() == tail)
          || tail.getNext().matchType(TYPE_LOOP_START|TYPE_LOOP_CONTINUE|TYPE_LOOP_END)) {
             return false;
         }
 
         BasicBlock skipped = skipping.getNext() == tail ? skipping.getBranch() : skipping.getNext();
 
-        return skipped.getPredecessors().size() == 1 && skipped.getFromOffset() < merge.getFromOffset()
-            && reaches(skipped, merge, new HashSet<>())
+        return skipped.getPredecessors().size() == 1 && reaches(skipped, merge, new HashSet<>())
             && merge.getPredecessors().stream().anyMatch(predecessor -> predecessor.matchType(TYPE_STATEMENTS) || isConditionalSkipOver(predecessor, skipping, merge));
     }
 
     /** @return true if the condition goes straight to the merge, over the code which holds the other condition: that code ends with it, so it leaves the same block */
-    private static boolean isConditionalSkipOver(BasicBlock condition, BasicBlock other, BasicBlock merge) {
-        return condition != other && condition.matchType(TYPE_CONDITIONAL_BRANCH) && condition.getFromOffset() < other.getFromOffset()
-                && (condition.getNext() == merge) != (condition.getBranch() == merge)
-                && reaches(condition.getNext() == merge ? condition.getBranch() : condition.getNext(), other, new HashSet<>());
+    static boolean isConditionalSkipOver(BasicBlock condition, BasicBlock other, BasicBlock merge) {
+        return condition.matchType(TYPE_CONDITIONAL_BRANCH) && (condition.getNext() == merge) != (condition.getBranch() == merge)
+            && reaches(condition.getNext() == merge ? condition.getBranch() : condition.getNext(), other, new HashSet<>());
     }
 
     /** @return true if a block which goes over the merge to its continuation was made a jump stub */

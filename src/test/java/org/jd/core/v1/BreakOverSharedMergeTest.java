@@ -271,7 +271,7 @@ public class BreakOverSharedMergeTest extends AbstractJdTest {
     }
 
     /** @return a class whose method 'run' calls 'h' with every combination of the flags and prints what it does */
-    private static String leavingALoop(String name, String body, String tail) {
+    private static String leavingALoop(String name, String body) {
         return """
                 public class %s {
                     static class Ctx {
@@ -333,7 +333,7 @@ public class BreakOverSharedMergeTest extends AbstractJdTest {
                             if (!ann) {
                                 mark(rhs);
                             }
-                        }""", ""));
+                        }"""));
     }
 
     /** The code which follows is copied into another branch which returns, and a 'break' out of a loop goes to the copy which every path reaches */

@@ -846,7 +846,9 @@ public record InstanceOfPatternBinding(int storeIndex, int storeOffset, int stor
         int offset = instanceOfOffset + 6;
 
         if (operandIndex >= 0) {
-            return loadedIndex(code, offset) == operandIndex ? ((code[offset] & 255) == ALOAD ? 2 : 1) : -1;
+            int localLength = (code[offset] & 255) == ALOAD ? 2 : 1;
+
+            return loadedIndex(code, offset) == operandIndex ? localLength : -1;
         }
 
         int length = fieldOperandLength(code, starts, instanceOfOffset);

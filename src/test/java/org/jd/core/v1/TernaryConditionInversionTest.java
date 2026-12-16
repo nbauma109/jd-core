@@ -38,6 +38,22 @@ public class TernaryConditionInversionTest extends AbstractJdTest {
         }
     }
 
+    /** Same as {@link #roundTrip}, with the result of the original class as the expected one */
+    private void roundTripSame(String name, String source) throws Exception {
+        for (boolean eclipse : new boolean[] {false, true}) {
+            InMemoryClassLoader original = new InMemoryClassLoader();
+            InMemoryJavaSourceFileObject file = new InMemoryJavaSourceFileObject(name, source);
+
+            assertEquals(List.of(), eclipse ? CompilerUtil.compileWithEclipse("17", original, file) : CompilerUtil.compileWithJavac("17", original, file));
+
+            String printed = decompileSuccess(original, new NoLineNumberPrinter(), name);
+            InMemoryClassLoader rebuilt = new InMemoryClassLoader();
+
+            assertTrue((eclipse ? "ecj\n" : "javac\n") + printed, CompilerUtil.compile("17", rebuilt, new InMemoryJavaSourceFileObject(name, printed)));
+            assertEquals(printed, original.findClassByInternalName(name).getMethod("run").invoke(null), rebuilt.findClassByInternalName(name).getMethod("run").invoke(null));
+        }
+    }
+
     /** @return a class whose method 'run' calls 'trace' with every combination of the parameters */
     private static String inClass(String name, String body) {
         return """
@@ -106,5 +122,22 @@ public class TernaryConditionInversionTest extends AbstractJdTest {
                 }
                 s.append('e');
                 """), "ge oe ghe ohe ge oe ghe ohe ge oe ghe ohe ge oe ghe ohe ohe ghe oe ge ohe ghe oe ge ohe ghe oe ge ohe ghe oe ge ");
+    }
+
+    /** The two failed tests of 'a && b' go to the same operand: the ternary operator holds it twice, and it is inverted once */
+    @Test
+    public void testOperandSharedByTheTwoArms() throws Exception {
+        roundTripSame("SharedOperand", inClass("SharedOperand", """
+                int n = 0;
+                ops: {
+                    if (a && b) {
+                        if (c) break ops;
+                    } else {
+                        if (kind > 1) break ops;
+                    }
+                    n++;
+                }
+                s.append(n);
+                """));
     }
 }

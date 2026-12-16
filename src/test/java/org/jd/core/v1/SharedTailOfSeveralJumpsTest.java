@@ -223,4 +223,46 @@ public class SharedTailOfSeveralJumpsTest extends AbstractJdTest {
                     s.append('f');
                 }"""));
     }
+
+    /** The shared tail starts with an 'if' without body, whose condition has to run: its body is the end marker, which is not copied */
+    @Test
+    public void testTailWithAnEmptyIf() throws Exception {
+        roundTripSame("TailWithEmptyIf", """
+                public class TailWithEmptyIf {
+                    static boolean touch(StringBuilder s, int n) {
+                        s.append(n);
+                        return n > 1;
+                    }
+                    static String trace(int kind, boolean a, boolean b, boolean c) {
+                        StringBuilder s = new StringBuilder();
+                        if (c) {
+                            ops: {
+                                if (a) {
+                                    boolean first = kind != 2;
+                                    if (first) break ops;
+                                } else {
+                                    boolean second = kind == 1;
+                                    if (second) break ops;
+                                }
+                                s.append('g');
+                                s.append('r');
+                            }
+                        }
+                        if (touch(s, kind)) {
+                        }
+                        s.append('e');
+                        return s.toString();
+                    }
+                    public static Object run() {
+                        StringBuilder all = new StringBuilder();
+                        for (int kind = 0; kind < 4; kind++) {
+                            for (int i = 0; i < 8; i++) {
+                                all.append(trace(kind, (i & 1) != 0, (i & 2) != 0, (i & 4) != 0)).append(' ');
+                            }
+                        }
+                        return all.toString();
+                    }
+                }
+                """);
+    }
 }

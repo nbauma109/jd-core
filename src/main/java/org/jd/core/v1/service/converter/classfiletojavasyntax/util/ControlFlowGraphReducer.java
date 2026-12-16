@@ -2019,6 +2019,11 @@ public abstract class ControlFlowGraphReducer {
     }
 
     private static BasicBlock copyNested(BasicBlock first) {
+        if (first == null || first.getIndex() < 0) {
+            // (the end marker of an 'if' without body: it belongs to no graph and is shared)
+            return first;
+        }
+
         BasicBlock copy = copyBlock(first);
         BasicBlock previous = copy;
 

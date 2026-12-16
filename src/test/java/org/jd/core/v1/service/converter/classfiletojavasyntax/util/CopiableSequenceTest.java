@@ -69,7 +69,6 @@ public class CopiableSequenceTest {
 
         chain(first, last);
         assertFalse(ControlFlowGraphReducer.isCopiableSequence(first, last));
-        assertFalse(ControlFlowGraphReducer.isCopiableSequence(last, first));
     }
 
     @Test

@@ -124,15 +124,17 @@ public abstract class ControlFlowGraphReducer {
      * @return the offsets of such merges, which must not be split any further
      */
     protected static Set<Integer> turnJumpsOverMergesIntoStubs(ControlFlowGraph cfg) {
-        return turnJumpsOverMergesIntoStubs(cfg, false);
+        return turnJumpsOverMergesIntoStubs(cfg, false, false);
     }
 
     /**
      * @param breakBeforeMerges true to also make a jump of the conditions which leave the block before statements which reach the merge, or which reach it
      *                          by a condition which skips some code: that is for the methods which are not reduced otherwise, since it changes the
      *                          construction of the ones which are
+     * @param gotosOverMerges true to also make a jump of the blocks which jump forward over a merge to code which other blocks reach, for the methods
+     *                        which are not reduced otherwise
      */
-    protected static Set<Integer> turnJumpsOverMergesIntoStubs(ControlFlowGraph cfg, boolean breakBeforeMerges) {
+    protected static Set<Integer> turnJumpsOverMergesIntoStubs(ControlFlowGraph cfg, boolean breakBeforeMerges, boolean gotosOverMerges) {
         Set<Integer> structuredMerges = new HashSet<>();
 
         for (BasicBlock merge : new ArrayList<>(cfg.getBasicBlocks())) {
@@ -142,7 +144,44 @@ public abstract class ControlFlowGraphReducer {
                 structuredMerges.add(merge.getFromOffset());
             }
         }
+        if (gotosOverMerges) {
+            stubGotosOverMerges(cfg);
+        }
         return structuredMerges;
+    }
+
+    /**
+     * <pre>{ if (a) { x(); break; } if (b) { y(); } m(); } t();</pre>
+     *
+     * A statement block ends with a jump forward over a merge to code which other blocks reach (the end of the block which holds the merge): the jump is
+     * a 'break' out of that block, not an arm of the conditions which the merge follows.
+     */
+    private static void stubGotosOverMerges(ControlFlowGraph cfg) {
+        for (BasicBlock jumping : new ArrayList<>(cfg.getBasicBlocks())) {
+            if (jumping.matchType(TYPE_STATEMENTS)) {
+                if (jumpsOverAMerge(cfg, jumping, jumping.getNext())) {
+                    jumping.setNext(cfg.newJumpBasicBlock(jumping, jumping.getNext()));
+                }
+            } else if (jumping.matchType(TYPE_CONDITIONAL_BRANCH)) {
+                if (jumpsOverAMerge(cfg, jumping, jumping.getBranch())) {
+                    jumping.setBranch(cfg.newJumpBasicBlock(jumping, jumping.getBranch()));
+                }
+                if (jumpsOverAMerge(cfg, jumping, jumping.getNext())) {
+                    jumping.setNext(cfg.newJumpBasicBlock(jumping, jumping.getNext()));
+                }
+            }
+        }
+    }
+
+    static boolean jumpsOverAMerge(ControlFlowGraph cfg, BasicBlock jumping, BasicBlock target) {
+        return target.getIndex() >= 0 && !target.matchType(GROUP_END) && target.getPredecessors().size() > 1 && jumping.getToOffset() < target.getFromOffset()
+            && skipsAMerge(cfg, jumping, target);
+    }
+
+    /** @return true if a statement merge which leads to the target lies between the jumping block and the target */
+    private static boolean skipsAMerge(ControlFlowGraph cfg, BasicBlock jumping, BasicBlock target) {
+        return cfg.getBasicBlocks().stream().anyMatch(merge -> merge.matchType(TYPE_STATEMENTS) && merge.getPredecessors().size() > 1
+                && merge.getFromOffset() > jumping.getToOffset() && merge.getFromOffset() < target.getFromOffset() && reaches(merge, target, new HashSet<>()));
     }
 
     /**
@@ -2138,6 +2177,8 @@ public abstract class ControlFlowGraphReducer {
         preferredReducers.add(new SkippedMergeCFGReducer(true, true));
         preferredReducers.add(new SkippedMergeCFGReducer(false, false, false));
         preferredReducers.add(new SkippedMergeCFGReducer(true, false, false));
+        preferredReducers.add(new SkippedMergeCFGReducer(false, false, true, true));
+        preferredReducers.add(new SkippedMergeCFGReducer(true, false, true, true));
         preferredReducers.add(new DuplicateMergeCFGReducer());
         preferredReducers.add(new DuplicateMergeCFGReducer(true));
         return preferredReducers;

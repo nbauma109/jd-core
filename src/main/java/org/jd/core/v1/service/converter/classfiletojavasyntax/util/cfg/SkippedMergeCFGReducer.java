@@ -23,6 +23,9 @@ import org.jd.core.v1.service.converter.classfiletojavasyntax.util.ControlFlowGr
  * <p>The variants with {@code breakBeforeMerges} are tried after these: they also make a jump of the conditions which leave the
  * block before the statements which reach the continuation, or which reach it by a condition which skips some code.</p>
  *
+ * <p>The last variants, with {@code gotosOverMerges}, also make a jump of the blocks which jump forward over a merge to code which other
+ * blocks reach: the jump is a 'break' out of the block which ends there.</p>
+ *
  * <p>This is not done for every method, as a continuation reached by several conditions is usually just the arm of a
  * boolean expression ('a && b && c') which the usual construction aggregates.</p>
  */
@@ -42,10 +45,18 @@ public class SkippedMergeCFGReducer extends MinDepthCFGReducer {
         this(preReduce, breakBeforeMerges, true);
     }
 
+    /** true to make jumps of the blocks which jump forward over a merge: only tried once the other reducers have failed the method */
+    private final boolean gotosOverMerges;
+
     public SkippedMergeCFGReducer(boolean preReduce, boolean breakBeforeMerges, boolean conditionalSkips) {
+        this(preReduce, breakBeforeMerges, conditionalSkips, false);
+    }
+
+    public SkippedMergeCFGReducer(boolean preReduce, boolean breakBeforeMerges, boolean conditionalSkips, boolean gotosOverMerges) {
         super(preReduce);
         this.breakBeforeMerges = breakBeforeMerges;
         this.conditionalSkips = conditionalSkips;
+        this.gotosOverMerges = gotosOverMerges;
     }
 
     @Override
@@ -55,7 +66,7 @@ public class SkippedMergeCFGReducer extends MinDepthCFGReducer {
 
     @Override
     protected void afterPreReduce() {
-        turnJumpsOverMergesIntoStubs(getControlFlowGraph(), breakBeforeMerges);
+        turnJumpsOverMergesIntoStubs(getControlFlowGraph(), breakBeforeMerges, gotosOverMerges);
         if (conditionalSkips) {
             turnConditionalSkipsIntoStubs(getControlFlowGraph());
         }

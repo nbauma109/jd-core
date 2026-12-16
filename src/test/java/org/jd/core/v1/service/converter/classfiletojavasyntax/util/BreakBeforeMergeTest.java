@@ -169,4 +169,51 @@ public class BreakBeforeMergeTest {
         wire(true);
         assertFalse(ControlFlowGraphReducer.isConditionalSkipOver(skipped, skipping, merge));
     }
+
+    /** J jumps over the merge M to T, which M also reaches */
+    @Test
+    public void testJumpOverAMerge() {
+        wire(true);
+        merge.getPredecessors().add(skipping);
+        assertTrue(ControlFlowGraphReducer.jumpsOverAMerge(cfg, skipping, tail));
+    }
+
+    @Test
+    public void testNoJumpWithoutAMergeBetween() {
+        wire(true);
+        merge.getPredecessors().add(skipping);
+        merge.setNext(END);
+        assertFalse(ControlFlowGraphReducer.jumpsOverAMerge(cfg, skipping, tail));
+    }
+
+    @Test
+    public void testNoJumpToACodeWhichOnlyOneBlockReaches() {
+        wire(true);
+        merge.getPredecessors().add(skipping);
+        tail.getPredecessors().clear();
+        assertFalse(ControlFlowGraphReducer.jumpsOverAMerge(cfg, skipping, tail));
+    }
+
+    @Test
+    public void testNoJumpToTheEnd() {
+        wire(true);
+        merge.getPredecessors().add(skipping);
+        assertFalse(ControlFlowGraphReducer.jumpsOverAMerge(cfg, skipping, END));
+    }
+
+    @Test
+    public void testNoJumpBackwards() {
+        wire(true);
+        merge.getPredecessors().add(skipping);
+        assertFalse(ControlFlowGraphReducer.jumpsOverAMerge(cfg, tail, skipping));
+    }
+
+    @Test
+    public void testNoJumpOverABlockWhichIsNoMerge() {
+        wire(true);
+        merge.getPredecessors().add(skipping);
+        merge.setType(TYPE_IF);
+        merge.getPredecessors().add(skipping);
+        assertFalse(ControlFlowGraphReducer.jumpsOverAMerge(cfg, skipping, tail));
+    }
 }

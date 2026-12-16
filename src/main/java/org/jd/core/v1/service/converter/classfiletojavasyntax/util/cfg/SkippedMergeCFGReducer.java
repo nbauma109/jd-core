@@ -35,9 +35,17 @@ public class SkippedMergeCFGReducer extends MinDepthCFGReducer {
         this(preReduce, false);
     }
 
+    /** false to leave the conditions which go over a merge alone: only the jumps over the continuation are made, for the methods which are not reduced otherwise */
+    private final boolean conditionalSkips;
+
     public SkippedMergeCFGReducer(boolean preReduce, boolean breakBeforeMerges) {
+        this(preReduce, breakBeforeMerges, true);
+    }
+
+    public SkippedMergeCFGReducer(boolean preReduce, boolean breakBeforeMerges, boolean conditionalSkips) {
         super(preReduce);
         this.breakBeforeMerges = breakBeforeMerges;
+        this.conditionalSkips = conditionalSkips;
     }
 
     @Override
@@ -48,7 +56,9 @@ public class SkippedMergeCFGReducer extends MinDepthCFGReducer {
     @Override
     protected void afterPreReduce() {
         turnJumpsOverMergesIntoStubs(getControlFlowGraph(), breakBeforeMerges);
-        turnConditionalSkipsIntoStubs(getControlFlowGraph());
+        if (conditionalSkips) {
+            turnConditionalSkipsIntoStubs(getControlFlowGraph());
+        }
     }
 
     @Override

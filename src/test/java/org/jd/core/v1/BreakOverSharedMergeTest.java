@@ -512,4 +512,73 @@ public class BreakOverSharedMergeTest extends AbstractJdTest {
                 }
                 """);
     }
+
+    /**
+     * Several jumps leave a block for the code which ends it (a condition, a statement and a condition in an arm), over merges which others reach: the
+     * code which ends the block is written once, after it
+     */
+    @Test
+    public void testJumpsOverMergesToTheEndOfABlock() throws Exception {
+        roundTripSame("OverMerges", """
+                public class OverMerges {
+                    static class B {
+                        int pos;
+                        Object type;
+                        boolean pv;
+                        boolean arr;
+                    }
+                    StringBuilder out = new StringBuilder();
+                    B binding;
+                    Object init;
+                    Object konst;
+                    int bits;
+                    void generateCode() {
+                        if (this.binding.pos != -1) {
+                            out.append('v');
+                        }
+                        if ((this.bits & 1) == 0) {
+                            return;
+                        }
+                        int pc = out.length();
+                        generateInit: {
+                            if (this.init == null && !this.binding.pv)
+                                break generateInit;
+                            if (this.init != null) {
+                                if (this.binding.pos < 0) {
+                                    if (this.init != this.konst)
+                                        break generateInit;
+                                    out.append('g');
+                                    break generateInit;
+                                }
+                                out.append('G');
+                                if (this.binding.arr && ((this.init instanceof String) && (this.init.hashCode() == 0))) {
+                                    out.append('c');
+                                }
+                            }
+                            out.append('s');
+                            if ((this.bits & 8) != 0) {
+                                out.append('r');
+                            }
+                        }
+                        out.append(pc);
+                    }
+                    public static Object run() {
+                        StringBuilder all = new StringBuilder();
+                        for (int i = 0; i < 512; i++) {
+                            OverMerges x = new OverMerges();
+                            x.binding = new B();
+                            x.binding.pos = (i & 1) != 0 ? -1 : ((i & 2) != 0 ? 3 : -2);
+                            x.binding.pv = (i & 4) != 0;
+                            x.binding.arr = (i & 8) != 0;
+                            x.init = (i & 16) != 0 ? ((i & 32) != 0 ? "" : "s") : null;
+                            x.konst = (i & 64) != 0 ? x.init : "k";
+                            x.bits = ((i & 128) != 0 ? 1 : 0) | ((i & 256) != 0 ? 8 : 0);
+                            x.generateCode();
+                            all.append(x.out).append(' ');
+                        }
+                        return all.toString();
+                    }
+                }
+                """);
+    }
 }

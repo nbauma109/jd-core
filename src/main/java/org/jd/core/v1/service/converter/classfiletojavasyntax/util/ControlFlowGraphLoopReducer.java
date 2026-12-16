@@ -1089,6 +1089,56 @@ public final class ControlFlowGraphLoopReducer {
         }
     }
 
+    /**
+     * The jump of a member to the code which follows the loop. The update of an enclosing loop which no code falls into (the body of the enclosing
+     * loop never goes on to it: it is only reached by 'continue') is not written once and jumped to: each 'continue' is preceded by a copy of it,
+     * as when the body is written, or the 'continue' of this loop would skip it.
+     */
+    private static BasicBlock jumpTo(BasicBlock start, BasicBlock member, BasicBlock target) {
+        if (!isUpdateReachedByJumpsOnly(start, target)) {
+            return target.getControlFlowGraph().newJumpBasicBlock(member, target);
+        }
+
+        BasicBlock update = target.getControlFlowGraph().newBasicBlock(target);
+
+        target.getPredecessors().remove(member);
+        update.getPredecessors().add(member);
+        update.setNext(target.getControlFlowGraph().newJumpBasicBlock(update, target.getNext()));
+        return update;
+    }
+
+    /** @return true if a block from before the body of the loop reaches the block which goes back to it: the loop is entered by its condition ('for', 'while') */
+    private static boolean isEnteredBeforeItsBody(BasicBlock condition) {
+        int bodyStart = condition.getFromOffset();
+
+        if (condition.getType() == TYPE_CONDITIONAL_BRANCH) {
+            bodyStart = Math.min(bodyStart, Math.min(condition.getNext().getFromOffset(), condition.getBranch().getFromOffset()));
+        }
+        for (BasicBlock predecessor : condition.getPredecessors()) {
+            if (predecessor.getFromOffset() < bodyStart) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isUpdateReachedByJumpsOnly(BasicBlock start, BasicBlock target) {
+        if (target.getType() != TYPE_STATEMENTS || target.getToOffset() - target.getFromOffset() > MAX_UPDATE_LENGTH || !isUpdateOfEnclosingLoop(start, target)) {
+            return false;
+        }
+        if (!isEnteredBeforeItsBody(target.getNext())) {
+            // (the code before the condition of a 'do ... while' goes on to a condition which only the loop reaches: it is not an update)
+            return false;
+        }
+        for (BasicBlock predecessor : target.getPredecessors()) {
+            // (the code of the loop which goes on to it, or an exit of a nested loop, leaves no 'continue' to copy it before)
+            if (predecessor.getType() != TYPE_CONDITIONAL_BRANCH || predecessor.getToOffset() == target.getFromOffset()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private static BasicBlock reduceLoop(Loop loop, List<Loop> loops) {
         BasicBlock start = loop.getStart();
         Set<BasicBlock> members = loop.getMembers();
@@ -1132,7 +1182,7 @@ public final class ControlFlowGraphLoopReducer {
                 } else if (bb == end) {
                     member.setNext(LOOP_END);
                 } else if (bb != consumer && !members.contains(bb) && (bb.getPredecessors().size() > 1 || endsOfEnclosingLoops.contains(bb))) {
-                    member.setNext(bb.getControlFlowGraph().newJumpBasicBlock(member, bb));
+                    member.setNext(jumpTo(start, member, bb));
                 }
             } else if (member.getType() == TYPE_CONDITIONAL_BRANCH) {
                 BasicBlock bb = member.getNext();
@@ -1142,7 +1192,7 @@ public final class ControlFlowGraphLoopReducer {
                 } else if (bb == end) {
                     member.setNext(LOOP_END);
                 } else if (!members.contains(bb) && (bb.getPredecessors().size() > 1 || endsOfEnclosingLoops.contains(bb))) {
-                    member.setNext(bb.getControlFlowGraph().newJumpBasicBlock(member, bb));
+                    member.setNext(jumpTo(start, member, bb));
                 }
 
                 bb = member.getBranch();
@@ -1152,7 +1202,7 @@ public final class ControlFlowGraphLoopReducer {
                 } else if (bb == end) {
                     member.setBranch(LOOP_END);
                 } else if (!members.contains(bb) && (bb.getPredecessors().size() > 1 || endsOfEnclosingLoops.contains(bb))) {
-                    member.setBranch(bb.getControlFlowGraph().newJumpBasicBlock(member, bb));
+                    member.setBranch(jumpTo(start, member, bb));
                 }
             } else if (member.getType() == TYPE_SWITCH_DECLARATION) {
                 BasicBlock bb;
@@ -1164,7 +1214,7 @@ public final class ControlFlowGraphLoopReducer {
                     } else if (bb == end) {
                         switchCase.setBasicBlock(LOOP_END);
                     } else if (!members.contains(bb) && (bb.getPredecessors().size() > 1 || endsOfEnclosingLoops.contains(bb))) {
-                        switchCase.setBasicBlock(bb.getControlFlowGraph().newJumpBasicBlock(member, bb));
+                        switchCase.setBasicBlock(jumpTo(start, member, bb));
                     }
                 }
             }

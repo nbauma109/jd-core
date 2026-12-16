@@ -57,6 +57,8 @@ import static org.apache.bcel.Const.ASTORE;
 import static org.apache.bcel.Const.ASTORE_0;
 import static org.apache.bcel.Const.ASTORE_3;
 import static org.apache.bcel.Const.CHECKCAST;
+import static org.apache.bcel.Const.GETFIELD;
+import static org.apache.bcel.Const.GETSTATIC;
 import static org.apache.bcel.Const.IFEQ;
 import static org.apache.bcel.Const.GOTO_W;
 import static org.apache.bcel.Const.IFNONNULL;
@@ -146,11 +148,12 @@ public record InstanceOfPatternBinding(int storeIndex, int storeOffset, int stor
 
         Code code = method.getCode();
         String tested = castDescriptor(code.getCode(), instanceOfOffset, method.getConstantPool());
-        int slot = loadedIndex(code.getCode(), binding.firstSkippedOffset());
-        String operand = operandDescriptor(method, slot, instanceOfOffset);
+        boolean field = isFieldOperand(code.getCode(), instanceOfOffset);
+        int slot = field ? -1 : loadedIndex(code.getCode(), binding.firstSkippedOffset());
+        String operand = field ? typeOfTheField(code.getCode(), instanceOfOffset, method.getConstantPool()) : operandDescriptor(method, slot, instanceOfOffset);
         Loader loader = LOADER.get();
 
-        if (operand == null || isTypeVariable(code, slot, instanceOfOffset) || isGenericParameter(method, slot)) {
+        if (operand == null || !field && (isTypeVariable(code, slot, instanceOfOffset) || isGenericParameter(method, slot))) {
             // Without a local variable table the type of the operand is unknown ('this', a local), and the erasure of a type variable omits its other bounds: the test stays
             return true;
         }
@@ -388,7 +391,8 @@ public record InstanceOfPatternBinding(int storeIndex, int storeOffset, int stor
         boolean variableIsTypeVariable = false;
         String operandArguments = null;
         String operandType = null;
-        int operandIndex = loadedIndex(code, binding.firstSkippedOffset());
+        boolean field = isFieldOperand(code, instanceOfOffset);
+        int operandIndex = field ? -1 : loadedIndex(code, binding.firstSkippedOffset());
 
         for (LocalVariable generic : generics) {
             if (generic.getIndex() == binding.storeIndex() && generic.getStartPC() == binding.storeEndOffset()) {
@@ -402,7 +406,7 @@ public record InstanceOfPatternBinding(int storeIndex, int storeOffset, int stor
         }
         // 'Collection<?>' cannot be tested against 'List<String>': the arguments have to be the ones of the operand, and its type a super type
         // '(T) o' is unchecked too: a pattern cannot declare a type variable
-        return variableIsTypeVariable || variableArguments != null && (!variableArguments.equals(operandArguments)
+        return variableIsTypeVariable || variableArguments != null && (field || !variableArguments.equals(operandArguments)
                 || !isSubtype(castDescriptor(code, instanceOfOffset, constants), operandType));
     }
 
@@ -784,7 +788,7 @@ public record InstanceOfPatternBinding(int storeIndex, int storeOffset, int stor
     }
 
     private static int instructionLength(int opcode) {
-        if (opcode == CHECKCAST) {
+        if (opcode == CHECKCAST || opcode == GETFIELD || opcode == GETSTATIC) {
             return 3;
         }
         return opcode == ALOAD || opcode == ASTORE ? 2 : 1;
@@ -840,14 +844,20 @@ public record InstanceOfPatternBinding(int storeIndex, int storeOffset, int stor
     private static InstanceOfPatternBinding match(byte[] code, boolean[] starts, int instanceOfOffset) {
         // The operand of 'instanceof' is a local variable
         int operandIndex = operandIndex(code, starts, instanceOfOffset);
-        if (operandIndex < 0) {
-            return null;
-        }
-
         int offset = instanceOfOffset + 6;
-        int loadLength = (code[offset] & 255) == ALOAD ? 2 : 1;
-        if (loadedIndex(code, offset) != operandIndex || offset + loadLength + 3 >= code.length) {
-            return null;
+        int loadLength;
+
+        if (operandIndex < 0) {
+            // or a field, which the binding reads again
+            loadLength = fieldOperandLength(code, starts, instanceOfOffset);
+            if (loadLength < 0 || offset + loadLength + 3 >= code.length || !isSameCode(code, instanceOfOffset - loadLength, offset, loadLength)) {
+                return null;
+            }
+        } else {
+            loadLength = (code[offset] & 255) == ALOAD ? 2 : 1;
+            if (loadedIndex(code, offset) != operandIndex || offset + loadLength + 3 >= code.length) {
+                return null;
+            }
         }
 
         int checkcastOffset = offset + loadLength;
@@ -876,6 +886,54 @@ public record InstanceOfPatternBinding(int storeIndex, int storeOffset, int stor
             return null;
         }
         return new InstanceOfPatternBinding(storeIndex, storeOffset, storeOffset + storeLength, offset, loadLength + 3 + storeLength);
+    }
+
+    /**
+     * @return the length of the instructions which read a field before 'instanceof' ('aload v; getfield f' or 'getstatic f'): the Eclipse compiler reads it again to bind the
+     *         variable of the pattern, instead of keeping the value; -1 if the operand is not a field
+     */
+    private static int fieldOperandLength(byte[] code, boolean[] starts, int instanceOfOffset) {
+        int field = instanceOfOffset - 3;
+
+        if (field < 1 || !starts[field]) {
+            return -1;
+        }
+        if ((code[field] & 255) == GETSTATIC) {
+            return 3;
+        }
+        if ((code[field] & 255) != GETFIELD) {
+            return -1;
+        }
+        return starts[field - 1] && loadedIndex(code, field - 1) >= 0 && (code[field - 1] & 255) != ALOAD ? 4
+                : field >= 2 && starts[field - 2] && (code[field - 2] & 255) == ALOAD ? 5 : -1;
+    }
+
+    private static boolean isSameCode(byte[] code, int first, int second, int length) {
+        for (int i = 0; i < length; i++) {
+            if (code[first + i] != code[second + i]) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** @return the descriptor of the field which the instruction before 'instanceof' reads, null if it is declared with generics */
+    private static String typeOfTheField(byte[] code, int instanceOfOffset, ConstantPool constants) {
+        return typeOfTheValueProducedBy(decoded(code).list().findHandle(instanceOfOffset).getPrev().getInstruction(), constants);
+    }
+
+    /** @return true if the operand of the 'instanceof' is a field which is read by the instruction before it, and no temporary of the compiler */
+    private static boolean isFieldOperand(byte[] code, int instanceOfOffset) {
+        int field = instanceOfOffset - 3;
+
+        return field >= 0 && ((code[field] & 255) == GETFIELD || (code[field] & 255) == GETSTATIC) && operandIndexIsNone(code, instanceOfOffset);
+    }
+
+    private static boolean operandIndexIsNone(byte[] code, int instanceOfOffset) {
+        int previous = instanceOfOffset - 1;
+        int opcode = code[previous] & 255;
+
+        return !(opcode >= ALOAD_0 && opcode <= ALOAD_3) && !(previous >= 1 && (code[previous - 1] & 255) == ALOAD) && temporaryOperandIndex(code, instanceOfOffset) < 0;
     }
 
     /** @return the index of the local variable which is loaded by the instruction which precedes 'instanceof', -1 if it is no load */

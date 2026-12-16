@@ -1056,7 +1056,7 @@ public class ByteCodeParser {
                     // The Eclipse compiler keeps the tested value in a variable which only the pattern reads: '(v = this.f) instanceof T t' is 'this.f instanceof T t'
                     // (the binding of an operand which is no load is the one of 'dup; astore': the value of the operand is the assignment)
                     boolean keptInATemporary = binding != null && stack.peek().isBinaryOperatorExpression();
-                    if (binding != null && (keptInATemporary || stack.peek().isLocalVariableReferenceExpression() || stack.peek() instanceof ThisExpression)) {
+                    if (binding != null && (keptInATemporary || stack.peek().isLocalVariableReferenceExpression() || stack.peek() instanceof ThisExpression || stack.peek() instanceof FieldReferenceExpression)) {
                         expression1 = stack.pop();
                         if (keptInATemporary) {
                             localVariableMaker.removeLocalVariable(((ClassFileLocalVariableReferenceExpression) expression1.getLeftExpression()).getLocalVariable());

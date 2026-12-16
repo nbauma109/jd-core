@@ -2,11 +2,7 @@
 # tests fail with them. Every other class of the released jar is replaced by the one compiled from its decompiled source.
 # A line is removed once the decompiler gets the class right.
 
-# The sources do not compile with javac
-org/eclipse/jdt/internal/compiler/ast/LambdaExpression
-
 # A method is not decompiled, or throws null
-org/eclipse/jdt/internal/compiler/ast/Argument
 org/eclipse/jdt/internal/compiler/ast/ForeachStatement
 org/eclipse/jdt/internal/compiler/ast/SwitchStatement
 org/eclipse/jdt/internal/compiler/lookup/ImplicitNullAnnotationVerifier

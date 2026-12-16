@@ -733,7 +733,7 @@ public record InstanceOfPatternBinding(int storeIndex, int storeOffset, int stor
     }
 
     /** The offsets where an instruction starts: a byte which looks like an opcode may be the operand of another instruction */
-    private static boolean[] instructionStarts(byte[] code) {
+    static boolean[] instructionStarts(byte[] code) {
         boolean[] starts = new boolean[code.length + 1];
 
         try {
@@ -841,7 +841,7 @@ public record InstanceOfPatternBinding(int storeIndex, int storeOffset, int stor
     }
 
     /** @return the length of the instructions which read the operand again to bind the variable, -1 if they are not the ones of the test: a local variable, or the field which the test reads */
-    private static int reloadLength(byte[] code, boolean[] starts, int instanceOfOffset) {
+    static int reloadLength(byte[] code, boolean[] starts, int instanceOfOffset) {
         int operandIndex = operandIndex(code, starts, instanceOfOffset);
         int offset = instanceOfOffset + 6;
 
@@ -896,7 +896,7 @@ public record InstanceOfPatternBinding(int storeIndex, int storeOffset, int stor
      * @return the length of the instructions which read a field before 'instanceof' ('aload v; getfield f'): the Eclipse compiler reads it again to bind the
      *         variable of the pattern, instead of keeping the value; -1 if the operand is not a field
      */
-    private static int fieldOperandLength(byte[] code, boolean[] starts, int instanceOfOffset) {
+    static int fieldOperandLength(byte[] code, boolean[] starts, int instanceOfOffset) {
         int field = instanceOfOffset - 3;
 
         if (field < 0 || !starts[field]) {
@@ -930,7 +930,7 @@ public record InstanceOfPatternBinding(int storeIndex, int storeOffset, int stor
     }
 
     /** @return true if the operand of the 'instanceof' is a field which is read by the instruction before it, and no temporary of the compiler */
-    private static boolean isFieldOperand(byte[] code, int instanceOfOffset) {
+    static boolean isFieldOperand(byte[] code, int instanceOfOffset) {
         int opcode = decoded(code).list().findHandle(instanceOfOffset).getPrev().getInstruction().getOpcode();
 
         return opcode == GETFIELD;

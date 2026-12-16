@@ -6,13 +6,11 @@
 org/eclipse/jdt/internal/compiler/ast/LambdaExpression
 
 # A method is not decompiled, or throws null
-org/eclipse/jdt/internal/compiler/ast/AND_AND_Expression
 org/eclipse/jdt/internal/compiler/ast/Argument
 org/eclipse/jdt/internal/compiler/ast/ConstructorDeclaration
 org/eclipse/jdt/internal/compiler/ast/FakedTrackingVariable
 org/eclipse/jdt/internal/compiler/ast/ForeachStatement
 org/eclipse/jdt/internal/compiler/ast/LocalDeclaration
-org/eclipse/jdt/internal/compiler/ast/OR_OR_Expression
 org/eclipse/jdt/internal/compiler/ast/SwitchStatement
 org/eclipse/jdt/internal/compiler/classfmt/ExternalAnnotationProvider
 org/eclipse/jdt/internal/compiler/lookup/ImplicitNullAnnotationVerifier

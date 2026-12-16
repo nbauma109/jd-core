@@ -9,7 +9,9 @@ package org.jd.core.v1.service.converter.classfiletojavasyntax.model.cfg;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.util.ByteCodeUtil;
 import org.jd.core.v1.util.DefaultList;
 
+import java.util.Collections;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.Set;
 
@@ -337,17 +339,34 @@ public class BasicBlock {
     }
 
     public void inverseCondition() {
+        inverseCondition(Collections.newSetFromMap(new IdentityHashMap<>()));
+    }
+
+    /** @param inverted the blocks which are inverted: the two arms of a ternary operator may hold the same operand, which is inverted once */
+    private void inverseCondition(Set<BasicBlock> inverted) {
+        if (!inverted.add(this)) {
+            return;
+        }
         switch (type) {
-            case TYPE_CONDITION, TYPE_CONDITION_TERNARY_OPERATOR, TYPE_GOTO_IN_TERNARY_OPERATOR -> inverseCondition ^= true;
+            case TYPE_CONDITION, TYPE_GOTO_IN_TERNARY_OPERATOR -> inverseCondition ^= true;
+            case TYPE_CONDITION_TERNARY_OPERATOR -> {
+                if (sub1 != null && sub2 != null && sub1.matchType(GROUP_CONDITION) && sub2.matchType(GROUP_CONDITION)) {
+                    // 'c ? x : y' holds where one of its operands does: the flag of the block is not read, the operands carry the polarity
+                    sub1.inverseCondition(inverted);
+                    sub2.inverseCondition(inverted);
+                } else {
+                    inverseCondition ^= true;
+                }
+            }
             case TYPE_CONDITION_AND -> {
                 type = TYPE_CONDITION_OR;
-                sub1.inverseCondition();
-                sub2.inverseCondition();
+                sub1.inverseCondition(inverted);
+                sub2.inverseCondition(inverted);
             }
             case TYPE_CONDITION_OR -> {
                 type = TYPE_CONDITION_AND;
-                sub1.inverseCondition();
-                sub2.inverseCondition();
+                sub1.inverseCondition(inverted);
+                sub2.inverseCondition(inverted);
             }
             default -> throw new IllegalStateException("Invalid condition");
         }

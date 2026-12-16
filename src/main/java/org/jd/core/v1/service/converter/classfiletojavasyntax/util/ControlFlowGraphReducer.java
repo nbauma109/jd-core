@@ -463,7 +463,11 @@ public abstract class ControlFlowGraphReducer {
             }
 
             if (nextNext.matchType(TYPE_RETURN|TYPE_RETURN_VALUE|TYPE_THROW)) {
-                if (next.getPredecessors().size() > 1 && isPlainSequence(next, nextNext)) {
+                if (next.getPredecessors().size() > 1) {
+                    if (!isCopiableSequence(next, nextNext)) {
+                        // The blocks of this code would be the body of several 'if': only one of them can print it
+                        return reduceUnreducibleMerge(basicBlock, next, branch);
+                    }
                     // Other blocks reach this code, which is written once only: the branch of this 'if' gets its own copy
                     next = copySequence(basicBlock, next, nextNext);
                     nextNext = next;
@@ -1955,10 +1959,100 @@ public abstract class ControlFlowGraphReducer {
         return block == last;
     }
 
+    /** @return true if every block of the sequence, and of the 'if' it holds, is of a type which {@link #copyBlock} copies */
+    static boolean isCopiableSequence(BasicBlock first, BasicBlock last) {
+        BasicBlock block = first;
+
+        while (block != last) {
+            if (!isCopiable(block)) {
+                return false;
+            }
+            block = block.getNext();
+        }
+        return isCopiable(last);
+    }
+
+    private static boolean isCopiable(BasicBlock block) {
+        if (block == null || block.getIndex() < 0) {
+            return block != null;
+        }
+        if (block.matchType(TYPE_STATEMENTS | TYPE_RETURN | TYPE_RETURN_VALUE | TYPE_THROW)) {
+            return true;
+        }
+        if (block.matchType(TYPE_IF | TYPE_IF_ELSE)) {
+            return isCopiableCondition(block.getCondition()) && isCopiableNested(block.getSub1()) && (block.getSub2() == null || isCopiableNested(block.getSub2()));
+        }
+        return false;
+    }
+
+    private static boolean isCopiableNested(BasicBlock first) {
+        for (BasicBlock block = first; block != null && block.getIndex() >= 0; block = block.getNext()) {
+            if (!isCopiable(block)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean isCopiableCondition(BasicBlock condition) {
+        if (condition == null || condition.getIndex() < 0) {
+            return true;
+        }
+        if (!condition.matchType(TYPE_CONDITIONAL_BRANCH | TYPE_CONDITION | TYPE_CONDITION_AND | TYPE_CONDITION_OR | TYPE_CONDITION_TERNARY_OPERATOR)) {
+            return false;
+        }
+        return isCopiableCondition(condition.getCondition()) && isCopiableCondition(condition.getSub1()) && isCopiableCondition(condition.getSub2());
+    }
+
+    /** @return a copy of the block, and of the blocks which it holds (the condition and the bodies of an 'if'): they are printed once each */
+    private static BasicBlock copyBlock(BasicBlock block) {
+        BasicBlock copy = block.getControlFlowGraph().newBasicBlock(block);
+
+        if (block.matchType(TYPE_IF | TYPE_IF_ELSE)) {
+            copy.setCondition(copyCondition(block.getCondition()));
+            copy.setSub1(copyNested(block.getSub1()));
+            if (block.getSub2() != null) {
+                copy.setSub2(copyNested(block.getSub2()));
+            }
+        }
+        return copy;
+    }
+
+    private static BasicBlock copyNested(BasicBlock first) {
+        if (first == null || first.getIndex() < 0) {
+            // (the end marker of an 'if' without body: it belongs to no graph and is shared)
+            return first;
+        }
+
+        BasicBlock copy = copyBlock(first);
+        BasicBlock previous = copy;
+
+        for (BasicBlock block = first.getNext(); block != null && block.getIndex() >= 0; block = block.getNext()) {
+            BasicBlock successor = copyBlock(block);
+
+            successor.getPredecessors().add(previous);
+            previous.setNext(successor);
+            previous = successor;
+        }
+        return copy;
+    }
+
+    private static BasicBlock copyCondition(BasicBlock condition) {
+        if (condition == null || condition.getIndex() < 0) {
+            return condition;
+        }
+
+        BasicBlock copy = condition.getControlFlowGraph().newBasicBlock(condition);
+
+        copy.setCondition(copyCondition(condition.getCondition()));
+        copy.setSub1(copyCondition(condition.getSub1()));
+        copy.setSub2(copyCondition(condition.getSub2()));
+        return copy;
+    }
+
     /** @return the first block of a copy of the sequence 'first' to 'last', which replaces 'first' as the successor of 'predecessor' */
     private static BasicBlock copySequence(BasicBlock predecessor, BasicBlock first, BasicBlock last) {
-        ControlFlowGraph cfg = first.getControlFlowGraph();
-        BasicBlock copy = cfg.newBasicBlock(first);
+        BasicBlock copy = copyBlock(first);
 
         first.getPredecessors().remove(predecessor);
         copy.getPredecessors().add(predecessor);
@@ -1967,7 +2061,7 @@ public abstract class ControlFlowGraphReducer {
         BasicBlock previous = copy;
 
         for (BasicBlock block = first; block != last; block = block.getNext()) {
-            BasicBlock successor = cfg.newBasicBlock(block.getNext());
+            BasicBlock successor = copyBlock(block.getNext());
             successor.getPredecessors().add(previous);
             previous.setNext(successor);
             previous = successor;

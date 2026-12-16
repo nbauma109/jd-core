@@ -895,17 +895,23 @@ public record InstanceOfPatternBinding(int storeIndex, int storeOffset, int stor
     private static int fieldOperandLength(byte[] code, boolean[] starts, int instanceOfOffset) {
         int field = instanceOfOffset - 3;
 
-        if (field < 1 || !starts[field]) {
+        if (field < 0 || !starts[field]) {
             return -1;
         }
         if ((code[field] & 255) == GETSTATIC) {
             return 3;
         }
-        if ((code[field] & 255) != GETFIELD) {
-            return -1;
+        int ownerLength = (code[field] & 255) == GETFIELD ? ownerLoadLength(code, starts, field) : 0;
+
+        return ownerLength == 0 ? -1 : ownerLength + 3;
+    }
+
+    /** @return the length of the load of a local variable which ends at the offset ('aload_n' or 'aload n'), 0 if there is none */
+    private static int ownerLoadLength(byte[] code, boolean[] starts, int offset) {
+        if (offset >= 1 && starts[offset - 1] && loadedIndex(code, offset - 1) >= 0) {
+            return 1;
         }
-        return starts[field - 1] && loadedIndex(code, field - 1) >= 0 && (code[field - 1] & 255) != ALOAD ? 4
-                : field >= 2 && starts[field - 2] && (code[field - 2] & 255) == ALOAD ? 5 : -1;
+        return offset >= 2 && starts[offset - 2] && (code[offset - 2] & 255) == ALOAD ? 2 : 0;
     }
 
     private static boolean isSameCode(byte[] code, int first, int second, int length) {
@@ -924,16 +930,9 @@ public record InstanceOfPatternBinding(int storeIndex, int storeOffset, int stor
 
     /** @return true if the operand of the 'instanceof' is a field which is read by the instruction before it, and no temporary of the compiler */
     private static boolean isFieldOperand(byte[] code, int instanceOfOffset) {
-        int field = instanceOfOffset - 3;
+        int opcode = decoded(code).list().findHandle(instanceOfOffset).getPrev().getInstruction().getOpcode();
 
-        return field >= 0 && ((code[field] & 255) == GETFIELD || (code[field] & 255) == GETSTATIC) && operandIndexIsNone(code, instanceOfOffset);
-    }
-
-    private static boolean operandIndexIsNone(byte[] code, int instanceOfOffset) {
-        int previous = instanceOfOffset - 1;
-        int opcode = code[previous] & 255;
-
-        return !(opcode >= ALOAD_0 && opcode <= ALOAD_3) && !(previous >= 1 && (code[previous - 1] & 255) == ALOAD) && temporaryOperandIndex(code, instanceOfOffset) < 0;
+        return opcode == GETFIELD || opcode == GETSTATIC;
     }
 
     /** @return the index of the local variable which is loaded by the instruction which precedes 'instanceof', -1 if it is no load */

@@ -1056,7 +1056,7 @@ public class ByteCodeParser {
                     // The Eclipse compiler keeps the tested value in a variable which only the pattern reads: '(v = this.f) instanceof T t' is 'this.f instanceof T t'
                     // (the binding of an operand which is no load is the one of 'dup; astore': the value of the operand is the assignment)
                     boolean keptInATemporary = binding != null && stack.peek().isBinaryOperatorExpression();
-                    if (binding != null && (keptInATemporary || stack.peek().isLocalVariableReferenceExpression() || stack.peek() instanceof ThisExpression || stack.peek() instanceof FieldReferenceExpression)) {
+                    if (binding != null && (keptInATemporary || isTestedOperand(stack.peek()))) {
                         expression1 = stack.pop();
                         if (keptInATemporary) {
                             localVariableMaker.removeLocalVariable(((ClassFileLocalVariableReferenceExpression) expression1.getLeftExpression()).getLocalVariable());
@@ -1446,6 +1446,11 @@ public class ByteCodeParser {
     private byte[] patternBindingsCode;
     private Map<Integer, InstanceOfPatternBinding> patternBindings = Map.of();
     private final Map<Integer, Integer> skippedInstructionLengths = new HashMap<>();
+
+    /** @return true if the expression is one which a pattern tests: a variable, 'this' or a field (the Eclipse compiler reads it again to bind the variable) */
+    private static boolean isTestedOperand(Expression expression) {
+        return expression.isLocalVariableReferenceExpression() || expression instanceof ThisExpression || expression instanceof FieldReferenceExpression;
+    }
 
     private Map<Integer, InstanceOfPatternBinding> findPatternBindings(Method method, byte[] code) {
         if (patternBindingsCode != code) {

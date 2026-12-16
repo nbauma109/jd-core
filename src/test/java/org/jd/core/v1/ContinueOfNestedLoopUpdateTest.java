@@ -26,10 +26,11 @@ public class ContinueOfNestedLoopUpdateTest extends AbstractJdTest {
                 public class %s {
                     public static Object run() {
                         StringBuilder s = new StringBuilder();
+                        int[] values = {-1, 0, 2, 3};
                         for (int kind = 0; kind < 4; kind++) {
-                            for (int mask = 0; mask < 8; mask++) {
-                                int[] types = {kind, mask & 1, 0};
-                                int[][] stack = {{kind, 1, 0}, {mask, 2, 3, 0}};
+                            for (int mask = 0; mask < 256; mask++) {
+                                int[] types = {values[mask & 3], values[(mask >> 2) & 3], values[(mask >> 4) & 3], values[(mask >> 6) & 3]};
+                                int[][] stack = {{kind, 1, 0}, {mask & 3, 2, 3, 0}};
                                 s.append(find(types, stack)).append(' ');
                             }
                         }

@@ -20,6 +20,9 @@ import org.jd.core.v1.service.converter.classfiletojavasyntax.util.ControlFlowGr
  * <p>The same goes for loops: the code which is also reached from outside a loop is not a member of it (see
  * {@link ControlFlowGraphReducer#pruneSharedLoopCode}).</p>
  *
+ * <p>The variants with {@code breakBeforeMerges} are tried after these: they also make a jump of the conditions which leave the
+ * block before the statements which reach the continuation, or which reach it by a condition which skips some code.</p>
+ *
  * <p>This is not done for every method, as a continuation reached by several conditions is usually just the arm of a
  * boolean expression ('a && b && c') which the usual construction aggregates.</p>
  */

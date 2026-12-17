@@ -3,4 +3,3 @@
 # A line is removed once the decompiler gets the class right.
 
 # A method is not decompiled, or throws null
-org/eclipse/jdt/internal/compiler/lookup/ImplicitNullAnnotationVerifier

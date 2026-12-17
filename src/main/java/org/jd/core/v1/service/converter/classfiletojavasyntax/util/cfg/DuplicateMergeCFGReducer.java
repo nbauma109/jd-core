@@ -61,6 +61,8 @@ public class DuplicateMergeCFGReducer extends CmpDepthCFGReducer {
     private final boolean duplicateStatementMerges;
     /** true to jump to a conditional merge which cannot be reduced, instead of copying it into each predecessor: its code (loops included) is then written once */
     private final boolean jumpToConditionalMerges;
+    /** true to reach every merge of statements or conditions which several blocks reach by a jump, whatever the code around it: tried when nothing else gives a method without 'throw null' */
+    private final boolean jumpToEveryMerge;
     private final Set<Integer> unreducibleOffsets = new HashSet<>();
 
     public DuplicateMergeCFGReducer() {
@@ -72,8 +74,13 @@ public class DuplicateMergeCFGReducer extends CmpDepthCFGReducer {
     }
 
     public DuplicateMergeCFGReducer(boolean duplicateStatementMerges, boolean jumpToConditionalMerges) {
+        this(duplicateStatementMerges, jumpToConditionalMerges, false);
+    }
+
+    public DuplicateMergeCFGReducer(boolean duplicateStatementMerges, boolean jumpToConditionalMerges, boolean jumpToEveryMerge) {
         this.duplicateStatementMerges = duplicateStatementMerges;
         this.jumpToConditionalMerges = jumpToConditionalMerges;
+        this.jumpToEveryMerge = jumpToEveryMerge;
     }
 
     @Override
@@ -85,6 +92,13 @@ public class DuplicateMergeCFGReducer extends CmpDepthCFGReducer {
 
             ControlFlowGraph cfg = getControlFlowGraph();
             boolean deferStatementMerges = !duplicateStatementMerges && (jumpToConditionalMerges || hasLargeConditionalMerge(cfg));
+            if (jumpToEveryMerge && forcedOffsets.isEmpty()) {
+                for (BasicBlock b : cfg.getBasicBlocks()) {
+                    if (b.getPredecessors().size() > 1 && b.matchType(TYPE_CONDITIONAL_BRANCH | TYPE_STATEMENTS)) {
+                        forcedOffsets.add(b.getFromOffset());
+                    }
+                }
+            }
             splitMultiPredecessorMerges(cfg, forcedOffsets, deferStatementMerges);
 
             BasicBlock start = cfg.getStart();
@@ -124,6 +138,8 @@ public class DuplicateMergeCFGReducer extends CmpDepthCFGReducer {
 
     private void splitMultiPredecessorMerges(
             ControlFlowGraph cfg, Set<Integer> forcedOffsets, boolean deferStatementMerges) {
+        int[] depths = jumpToConditionalMerges ? nestingDepths(cfg) : null;
+
         for (BasicBlock target : new ArrayList<>(cfg.getBasicBlocks())) {
             boolean matchesNaturally = !jumpToConditionalMerges && (target.matchType(AUTOMATIC_SPLIT_TYPES)
                     || (!deferStatementMerges && target.matchType(TYPE_STATEMENTS)));
@@ -150,8 +166,8 @@ public class DuplicateMergeCFGReducer extends CmpDepthCFGReducer {
 
             List<BasicBlock> predecessors = new ArrayList<>(target.getPredecessors());
             if (jumpToConditionalMerges) {
-                // the first predecessor keeps its link to the merge: the one which comes first reaches it by falling out of the whole code which precedes it
-                predecessors.sort(Comparator.comparingInt(BasicBlock::getFromOffset));
+                // the predecessor which is the least nested keeps its link to the merge: it leaves the code which precedes the merge as a whole, while the other ones leave to it with a 'break' of a label
+                predecessors.sort(Comparator.comparingInt((BasicBlock predecessor) -> depths[predecessor.getIndex()]).thenComparingInt(BasicBlock::getFromOffset));
             }
             int startIndex = duplicateEveryPredecessor ? 0 : 1;
 
@@ -188,6 +204,63 @@ public class DuplicateMergeCFGReducer extends CmpDepthCFGReducer {
             return predecessor.getControlFlowGraph().newJumpBasicBlock(predecessor, target);
         }
         return duplicateForSinglePredecessor(predecessor, target);
+    }
+
+    /** @return for each block (by its index) the number of conditions which it depends on: the conditional blocks which dominate it */
+    private static int[] nestingDepths(ControlFlowGraph cfg) {
+        List<BasicBlock> blocks = cfg.getBasicBlocks();
+        int size = blocks.stream().mapToInt(BasicBlock::getIndex).max().orElse(-1) + 1;
+        BitSet[] dominators = new BitSet[size];
+        BitSet all = new BitSet(size);
+
+        all.set(0, size);
+        for (BasicBlock block : blocks) {
+            dominators[block.getIndex()] = (BitSet) all.clone();
+        }
+
+        BasicBlock start = cfg.getStart();
+
+        dominators[start.getIndex()] = new BitSet();
+        dominators[start.getIndex()].set(start.getIndex());
+
+        boolean changed = true;
+
+        while (changed) {
+            changed = false;
+            for (BasicBlock block : blocks) {
+                if (block != start && !block.getPredecessors().isEmpty()) {
+                    BitSet updated = (BitSet) all.clone();
+
+                    for (BasicBlock predecessor : block.getPredecessors()) {
+                        updated.and(dominators[predecessor.getIndex()]);
+                    }
+                    updated.set(block.getIndex());
+                    if (!updated.equals(dominators[block.getIndex()])) {
+                        dominators[block.getIndex()] = updated;
+                        changed = true;
+                    }
+                }
+            }
+        }
+
+        BitSet conditions = new BitSet(size);
+
+        for (BasicBlock block : blocks) {
+            if (block.matchType(TYPE_CONDITIONAL_BRANCH)) {
+                conditions.set(block.getIndex());
+            }
+        }
+
+        int[] depths = new int[size];
+
+        for (BasicBlock block : blocks) {
+            BitSet dominating = (BitSet) dominators[block.getIndex()].clone();
+
+            dominating.and(conditions);
+            dominating.clear(block.getIndex());
+            depths[block.getIndex()] = dominating.cardinality();
+        }
+        return depths;
     }
 
     @Override

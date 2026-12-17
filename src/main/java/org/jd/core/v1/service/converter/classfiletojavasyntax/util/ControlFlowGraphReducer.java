@@ -22,6 +22,7 @@ import org.jd.core.v1.service.converter.classfiletojavasyntax.util.cfg.SkippedMe
 
 import java.util.ArrayList;
 import java.util.BitSet;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
@@ -971,6 +972,21 @@ public abstract class ControlFlowGraphReducer {
         return false;
     }
 
+    /**
+     * 'lbl: { switch (t) { case 1: a(); break lbl; case 2: break; default: break lbl; } b(); } c();': the last case jumps to the end of the labeled block,
+     * and the code which follows the switch ('b()') lies before it, where the other cases leave the switch. That code is where the switch ends: the
+     * farthest jump is not the end of the switch, it leaves a labeled block.
+     *
+     * @return the code which follows the switch, null if the farthest jump is the end of the switch
+     */
+    private static BasicBlock joinBeforeTheJumpOfTheLastCase(Set<BasicBlock> ends, BasicBlock lastSwitchCaseBasicBlock, BasicBlock end) {
+        return ends.stream()
+                .filter(candidate -> candidate.getFromOffset() < end.getFromOffset() && isReachable(candidate, end)
+                        && !isReachable(lastSwitchCaseBasicBlock, candidate))
+                .min(Comparator.comparingInt(BasicBlock::getFromOffset))
+                .orElse(null);
+    }
+
     private static boolean skipsIntermediateCase(BasicBlock switchBlock, BasicBlock target) {
         for (BasicBlock predecessor : target.getPredecessors()) {
             if (predecessor != switchBlock && predecessor.getFromOffset() > switchBlock.getFromOffset()) {
@@ -1034,8 +1050,14 @@ public abstract class ControlFlowGraphReducer {
             end = joinedBefore;
         }
 
+        BasicBlock joinBeforeTheJump = end == farthestEnd ? joinBeforeTheJumpOfTheLastCase(ends, lastSwitchCaseBasicBlock, end) : null;
+
+        if (joinBeforeTheJump != null) {
+            end = joinBeforeTheJump;
+        }
+
         // (the last case, which another one falls into, is a case: it is no continue of a loop)
-        BasicBlock continueTarget = farthestEnd == end || farthestEnd == lastSwitchCaseBasicBlock ? null : farthestEnd;
+        BasicBlock continueTarget = farthestEnd == end || (farthestEnd == lastSwitchCaseBasicBlock && joinBeforeTheJump == null) ? null : farthestEnd;
 
         if (end == END) {
             end = lastSwitchCaseBasicBlock;

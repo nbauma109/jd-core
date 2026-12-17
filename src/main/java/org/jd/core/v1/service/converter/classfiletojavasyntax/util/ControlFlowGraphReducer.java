@@ -973,26 +973,18 @@ public abstract class ControlFlowGraphReducer {
     }
 
     /**
-     * 'lbl: { switch (t) { case 1: a(); break lbl; case 2: break; default: break lbl; } b(); } c();': the last case, which has no code of its own, jumps to the
-     * end of the labeled block, and the code which follows the switch ('b()') lies before it. That code is where the switch ends, as the case which is
-     * left by a 'break' says: the farthest jump is not the end of the switch, it leaves a labeled block.
+     * 'lbl: { switch (t) { case 1: a(); break lbl; case 2: break; default: break lbl; } b(); } c();': the last case jumps to the end of the labeled block,
+     * and the code which follows the switch ('b()') lies before it, where the other cases leave the switch. That code is where the switch ends: the
+     * farthest jump is not the end of the switch, it leaves a labeled block.
      *
      * @return the code which follows the switch, null if the farthest jump is the end of the switch
      */
-    private static BasicBlock joinBeforeTheJumpOfTheLastCase(BasicBlock switchBlock, Set<BasicBlock> ends, BasicBlock lastSwitchCaseBasicBlock, BasicBlock end) {
-        if (end != lastSwitchCaseBasicBlock) {
-            return null;
-        }
+    private static BasicBlock joinBeforeTheJumpOfTheLastCase(Set<BasicBlock> ends, BasicBlock lastSwitchCaseBasicBlock, BasicBlock end) {
         return ends.stream()
-                .filter(candidate -> candidate.getFromOffset() < end.getFromOffset() && reachedInTheSwitchOnly(switchBlock, candidate)
-                        && isReachable(candidate, end) && !isReachable(lastSwitchCaseBasicBlock, candidate))
+                .filter(candidate -> candidate.getFromOffset() < end.getFromOffset() && isReachable(candidate, end)
+                        && !isReachable(lastSwitchCaseBasicBlock, candidate))
                 .min(Comparator.comparingInt(BasicBlock::getFromOffset))
                 .orElse(null);
-    }
-
-    /** @return true if only the switch and the code which follows its first case reach the block: no test before the switch jumps to it */
-    private static boolean reachedInTheSwitchOnly(BasicBlock switchBlock, BasicBlock block) {
-        return block.getPredecessors().stream().allMatch(predecessor -> predecessor == switchBlock || switchBlock.getFromOffset() < predecessor.getFromOffset() && predecessor.getFromOffset() < block.getFromOffset());
     }
 
     private static boolean skipsIntermediateCase(BasicBlock switchBlock, BasicBlock target) {
@@ -1058,7 +1050,7 @@ public abstract class ControlFlowGraphReducer {
             end = joinedBefore;
         }
 
-        BasicBlock joinBeforeTheJump = end == farthestEnd ? joinBeforeTheJumpOfTheLastCase(basicBlock, ends, lastSwitchCaseBasicBlock, end) : null;
+        BasicBlock joinBeforeTheJump = end == farthestEnd ? joinBeforeTheJumpOfTheLastCase(ends, lastSwitchCaseBasicBlock, end) : null;
 
         if (joinBeforeTheJump != null) {
             end = joinBeforeTheJump;

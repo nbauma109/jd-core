@@ -207,4 +207,45 @@ public class SwitchCaseAfterTheLastOneTest extends AbstractJdTest {
                         }
                         a(5);"""));
     }
+
+    /** A test before the switch skips it for the code which follows the cases: that code is reached by something else than the switch */
+    @Test
+    public void testCodeAlsoReachedBeforeTheSwitch() throws Exception {
+        roundTripSame("BeforeTheSwitch", inClass("BeforeTheSwitch", """
+                        lbl: {
+                            if (kind == 1) {
+                                switch (type) {
+                                    case 2:
+                                        a(2);
+                                        break lbl;
+                                    case 3:
+                                        break;
+                                    default:
+                                        break lbl;
+                                }
+                            }
+                            a(4);
+                        }
+                        a(5);"""));
+    }
+
+    /** The code which follows the cases does not reach the jump of the last case: the last case has code of its own */
+    @Test
+    public void testLastCaseWithCode() throws Exception {
+        roundTripSame("LastWithCode", inClass("LastWithCode", """
+                        lbl: {
+                            switch (type) {
+                                case 2:
+                                    a(2);
+                                    break lbl;
+                                case 3:
+                                    break;
+                                default:
+                                    a(9);
+                                    break lbl;
+                            }
+                            a(4);
+                        }
+                        a(5);"""));
+    }
 }

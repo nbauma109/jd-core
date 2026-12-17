@@ -6,6 +6,7 @@ import org.jd.core.v1.service.converter.classfiletojavasyntax.model.cfg.ControlF
 
 import java.util.ArrayList;
 import java.util.BitSet;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -42,6 +43,12 @@ import static org.jd.core.v1.service.converter.classfiletojavasyntax.model.cfg.B
  * shared (success) or the same offset shows up shared twice in a row (no further progress possible, reported
  * unreducible exactly as before this reducer existed).</p>
  *
+ * <p>The variant with {@code jumpToConditionalMerges} is tried last of all. It splits nothing up front: only the
+ * merges which construction proved unreducible are detached, and a conditional merge (an 'if' which contains a
+ * loop, say) is not copied into each predecessor but reached by a jump stub, so that its code is written once.
+ * The first predecessor, in the order of the code, keeps the real link: it falls out of everything which
+ * precedes the merge, while the other ones leave to it with a 'break' of a label.</p>
+ *
  * <p>Because it only ever runs for methods the other two reducers already gave up on, none of this can regress
  * a method that was decompiling correctly.</p>
  */
@@ -52,6 +59,8 @@ public class DuplicateMergeCFGReducer extends CmpDepthCFGReducer {
     private final Set<Integer> forcedDuplicateOffsets = new HashSet<>();
     /** true to copy the statements which several blocks reach into each of them, instead of jumping to them: no 'break' or label is needed then */
     private final boolean duplicateStatementMerges;
+    /** true to jump to a conditional merge which cannot be reduced, instead of copying it into each predecessor: its code (loops included) is then written once */
+    private final boolean jumpToConditionalMerges;
     private final Set<Integer> unreducibleOffsets = new HashSet<>();
 
     public DuplicateMergeCFGReducer() {
@@ -59,7 +68,12 @@ public class DuplicateMergeCFGReducer extends CmpDepthCFGReducer {
     }
 
     public DuplicateMergeCFGReducer(boolean duplicateStatementMerges) {
+        this(duplicateStatementMerges, false);
+    }
+
+    public DuplicateMergeCFGReducer(boolean duplicateStatementMerges, boolean jumpToConditionalMerges) {
         this.duplicateStatementMerges = duplicateStatementMerges;
+        this.jumpToConditionalMerges = jumpToConditionalMerges;
     }
 
     @Override
@@ -70,7 +84,7 @@ public class DuplicateMergeCFGReducer extends CmpDepthCFGReducer {
             rebuildControlFlowGraph(method);
 
             ControlFlowGraph cfg = getControlFlowGraph();
-            boolean deferStatementMerges = !duplicateStatementMerges && hasLargeConditionalMerge(cfg);
+            boolean deferStatementMerges = !duplicateStatementMerges && (jumpToConditionalMerges || hasLargeConditionalMerge(cfg));
             splitMultiPredecessorMerges(cfg, forcedOffsets, deferStatementMerges);
 
             BasicBlock start = cfg.getStart();
@@ -111,8 +125,8 @@ public class DuplicateMergeCFGReducer extends CmpDepthCFGReducer {
     private void splitMultiPredecessorMerges(
             ControlFlowGraph cfg, Set<Integer> forcedOffsets, boolean deferStatementMerges) {
         for (BasicBlock target : new ArrayList<>(cfg.getBasicBlocks())) {
-            boolean matchesNaturally = target.matchType(AUTOMATIC_SPLIT_TYPES)
-                    || (!deferStatementMerges && target.matchType(TYPE_STATEMENTS));
+            boolean matchesNaturally = !jumpToConditionalMerges && (target.matchType(AUTOMATIC_SPLIT_TYPES)
+                    || (!deferStatementMerges && target.matchType(TYPE_STATEMENTS)));
             boolean forced = forcedOffsets.contains(target.getFromOffset());
 
             if ((!matchesNaturally && !forced) || target.getPredecessors().size() <= 1
@@ -122,7 +136,10 @@ public class DuplicateMergeCFGReducer extends CmpDepthCFGReducer {
 
             boolean duplicateEveryPredecessor = forcedDuplicateOffsets.contains(target.getFromOffset());
 
-            if (forced && target.matchType(TYPE_CONDITIONAL_BRANCH)) {
+            boolean jumpToTarget = jumpToConditionalMerges && target.matchType(TYPE_CONDITIONAL_BRANCH)
+                    && org.jd.core.v1.service.converter.classfiletojavasyntax.util.ByteCodeUtil.evalStackDepth(target) == 0;
+
+            if (forced && !jumpToTarget && target.matchType(TYPE_CONDITIONAL_BRANCH)) {
                 while (aggregateConditionalBranches(target)) {
                     // Normalize the branch before cloning its value flow.
                 }
@@ -132,11 +149,15 @@ public class DuplicateMergeCFGReducer extends CmpDepthCFGReducer {
             }
 
             List<BasicBlock> predecessors = new ArrayList<>(target.getPredecessors());
+            if (jumpToConditionalMerges) {
+                // the first predecessor keeps its link to the merge: the one which comes first reaches it by falling out of the whole code which precedes it
+                predecessors.sort(Comparator.comparingInt(BasicBlock::getFromOffset));
+            }
             int startIndex = duplicateEveryPredecessor ? 0 : 1;
 
             for (int i = startIndex; i < predecessors.size(); i++) {
                 BasicBlock predecessor = predecessors.get(i);
-                predecessor.replace(target, detachOneEdge(predecessor, target, duplicateEveryPredecessor));
+                predecessor.replace(target, detachOneEdge(predecessor, target, duplicateEveryPredecessor, jumpToTarget));
             }
         }
     }
@@ -157,10 +178,13 @@ public class DuplicateMergeCFGReducer extends CmpDepthCFGReducer {
         return null;
     }
 
-    private BasicBlock detachOneEdge(BasicBlock predecessor, BasicBlock target, boolean forceDuplicate) {
+    private BasicBlock detachOneEdge(BasicBlock predecessor, BasicBlock target, boolean forceDuplicate, boolean jumpToTarget) {
         if (!forceDuplicate && target.matchType(TYPE_STATEMENTS | TYPE_TERNARY_OPERATOR)
                 && (!target.matchType(TYPE_STATEMENTS)
                         || !duplicateStatementMerges && org.jd.core.v1.service.converter.classfiletojavasyntax.util.ByteCodeUtil.evalStackDepth(target) == 0)) {
+            return predecessor.getControlFlowGraph().newJumpBasicBlock(predecessor, target);
+        }
+        if (jumpToTarget) {
             return predecessor.getControlFlowGraph().newJumpBasicBlock(predecessor, target);
         }
         return duplicateForSinglePredecessor(predecessor, target);

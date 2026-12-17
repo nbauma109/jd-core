@@ -2203,6 +2203,7 @@ public abstract class ControlFlowGraphReducer {
         preferredReducers.add(new SkippedMergeCFGReducer(true, false, true, true));
         preferredReducers.add(new DuplicateMergeCFGReducer());
         preferredReducers.add(new DuplicateMergeCFGReducer(true));
+        preferredReducers.add(new DuplicateMergeCFGReducer(false, true));
         return preferredReducers;
     }
 }

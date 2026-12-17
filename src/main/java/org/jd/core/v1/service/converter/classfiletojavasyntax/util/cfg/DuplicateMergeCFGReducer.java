@@ -136,7 +136,7 @@ public class DuplicateMergeCFGReducer extends CmpDepthCFGReducer {
 
             boolean duplicateEveryPredecessor = forcedDuplicateOffsets.contains(target.getFromOffset());
 
-            boolean jumpToTarget = jumpToConditionalMerges && forced && !duplicateEveryPredecessor && target.matchType(TYPE_CONDITIONAL_BRANCH)
+            boolean jumpToTarget = jumpToConditionalMerges && target.matchType(TYPE_CONDITIONAL_BRANCH)
                     && org.jd.core.v1.service.converter.classfiletojavasyntax.util.ByteCodeUtil.evalStackDepth(target) == 0;
 
             if (forced && !jumpToTarget && target.matchType(TYPE_CONDITIONAL_BRANCH)) {

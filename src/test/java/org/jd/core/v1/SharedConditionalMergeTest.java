@@ -242,4 +242,68 @@ public class SharedConditionalMergeTest extends AbstractJdTest {
                         }
                 """));
     }
+
+    /** A labeled block left by a 'break' from inside nested conditions, whose code after the conditions is reached by the conditions which skip them too */
+    @Test
+    public void testBreakOverAConditionalWhichTheOuterConditionSkips() throws Exception {
+        roundTripSame("SharedMerge6", inClass("SharedMerge6", """
+                        lbl: {
+                            if (kind < 2) {
+                                if (flag) {
+                                    if (type > 2) {
+                                        if (coll != null && type != 6) {
+                                            a(1);
+                                        } else {
+                                            a(2);
+                                        }
+                                        break lbl;
+                                    }
+                                }
+                                if (type > 4 && (!flag || kind > 1)) {
+                                    a(3);
+                                }
+                            }
+                            if (type > 1) {
+                                if (flag) {
+                                    a(4);
+                                }
+                            }
+                        }
+                        if (type > 1 && flag && coll != null) {
+                            a(5);
+                        }
+                """));
+    }
+
+    /** Several breaks out of the block, from different depths, over the same conditionals */
+    @Test
+    public void testSeveralBreaksOverConditionals() throws Exception {
+        roundTripSame("SharedMerge7", inClass("SharedMerge7", """
+                        lbl: {
+                            if (kind != 3) {
+                                if (type == 1) {
+                                    a(1);
+                                    break lbl;
+                                }
+                                if (flag) {
+                                    if (type == 2) {
+                                        a(2);
+                                        break lbl;
+                                    }
+                                    if (coll != null && type > 4) {
+                                        a(3);
+                                    }
+                                }
+                            }
+                            if (type > 2) {
+                                if (!flag) {
+                                    a(4);
+                                }
+                            }
+                        }
+                        if (type > 1 && flag && coll != null) {
+                            a(5);
+                        }
+                """));
+    }
 }

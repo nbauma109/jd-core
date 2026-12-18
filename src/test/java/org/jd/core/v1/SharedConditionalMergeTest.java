@@ -248,7 +248,7 @@ public class SharedConditionalMergeTest extends AbstractJdTest {
     public void testBreakOverAConditionalWhichTheOuterConditionSkips() throws Exception {
         roundTripSame("SharedMerge6", inClass("SharedMerge6", """
                         lbl: {
-                            if (kind == 0) {
+                            if (kind < 2) {
                                 if (flag) {
                                     if (type > 2) {
                                         if (coll != null && type != 6) {

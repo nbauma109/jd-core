@@ -453,7 +453,8 @@ public class StatementMaker {
                 throw new IllegalStateException("Unexpected basic block: " + basicBlock.getTypeName() + ':' + basicBlock.getIndex());
         }
 
-        if (statements.size() > sizeBeforeMergeTarget) {
+        if (statements.size() > sizeBeforeMergeTarget && basicBlock.getType() != TYPE_JUMP) {
+            // (a jump stub takes the offset of the block which it leaves: it is never the code which a label ends before)
             // Record the first statement this specific basic block rendered (not any of its 'next' chain,
             // recursed into above) as the label target for this offset - identified by object identity, not
             // by line number, since several statements can share a line and a search "by line" could latch

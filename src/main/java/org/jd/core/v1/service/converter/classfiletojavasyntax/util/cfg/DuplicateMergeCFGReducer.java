@@ -16,6 +16,7 @@ import static org.jd.core.v1.service.converter.classfiletojavasyntax.model.cfg.B
 import static org.jd.core.v1.service.converter.classfiletojavasyntax.model.cfg.BasicBlock.TYPE_RETURN;
 import static org.jd.core.v1.service.converter.classfiletojavasyntax.model.cfg.BasicBlock.TYPE_RETURN_VALUE;
 import static org.jd.core.v1.service.converter.classfiletojavasyntax.model.cfg.BasicBlock.TYPE_STATEMENTS;
+import static org.jd.core.v1.service.converter.classfiletojavasyntax.model.cfg.BasicBlock.TYPE_SWITCH_DECLARATION;
 import static org.jd.core.v1.service.converter.classfiletojavasyntax.model.cfg.BasicBlock.TYPE_TERNARY_OPERATOR;
 import static org.jd.core.v1.service.converter.classfiletojavasyntax.model.cfg.BasicBlock.TYPE_THROW;
 
@@ -132,7 +133,7 @@ public class DuplicateMergeCFGReducer extends CmpDepthCFGReducer {
 
     private void splitMultiPredecessorMerges(
             ControlFlowGraph cfg, Set<Integer> forcedOffsets, boolean deferStatementMerges) {
-        int[] depths = jumpToConditionalMerges ? nestingDepths(cfg) : null;
+        int[] depths = null;
 
         for (BasicBlock target : new ArrayList<>(cfg.getBasicBlocks())) {
             boolean matchesNaturally = !jumpToConditionalMerges && (target.matchType(AUTOMATIC_SPLIT_TYPES)
@@ -160,8 +161,12 @@ public class DuplicateMergeCFGReducer extends CmpDepthCFGReducer {
 
             List<BasicBlock> predecessors = new ArrayList<>(target.getPredecessors());
             if (jumpToConditionalMerges) {
+                if (depths == null) {
+                    depths = nestingDepths(cfg);
+                }
+                int[] nesting = depths;
                 // the predecessor which is the least nested keeps its link to the merge: it leaves the code which precedes the merge as a whole, while the other ones leave to it with a 'break' of a label
-                predecessors.sort(Comparator.comparingInt((BasicBlock predecessor) -> depths[predecessor.getIndex()]).thenComparingInt(BasicBlock::getFromOffset));
+                predecessors.sort(Comparator.comparingInt((BasicBlock predecessor) -> nesting[predecessor.getIndex()]).thenComparingInt(BasicBlock::getFromOffset));
             }
             int startIndex = duplicateEveryPredecessor ? 0 : 1;
 
@@ -211,14 +216,14 @@ public class DuplicateMergeCFGReducer extends CmpDepthCFGReducer {
         }
     }
 
-    /** @return for each block (by its index) the number of conditions which it depends on: the conditional blocks which dominate it */
+    /** @return for each block (by its index) the number of conditions which it depends on: the conditional blocks and the switches which dominate it */
     private static int[] nestingDepths(ControlFlowGraph cfg) {
         List<BasicBlock> blocks = cfg.getBasicBlocks();
         BitSet[] dominators = computeDominators(cfg);
         BitSet conditions = new BitSet(dominators.length);
 
         for (BasicBlock block : blocks) {
-            if (block.matchType(TYPE_CONDITIONAL_BRANCH)) {
+            if (block.matchType(TYPE_CONDITIONAL_BRANCH | TYPE_SWITCH_DECLARATION)) {
                 conditions.set(block.getIndex());
             }
         }

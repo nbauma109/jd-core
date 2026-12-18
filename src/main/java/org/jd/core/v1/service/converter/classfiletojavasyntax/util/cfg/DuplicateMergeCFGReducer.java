@@ -92,13 +92,7 @@ public class DuplicateMergeCFGReducer extends CmpDepthCFGReducer {
 
             ControlFlowGraph cfg = getControlFlowGraph();
             boolean deferStatementMerges = !duplicateStatementMerges && (jumpToConditionalMerges || hasLargeConditionalMerge(cfg));
-            if (jumpToEveryMerge && forcedOffsets.isEmpty()) {
-                for (BasicBlock b : cfg.getBasicBlocks()) {
-                    if (b.getPredecessors().size() > 1 && b.matchType(TYPE_CONDITIONAL_BRANCH | TYPE_STATEMENTS)) {
-                        forcedOffsets.add(b.getFromOffset());
-                    }
-                }
-            }
+            addEveryMerge(cfg, forcedOffsets);
             splitMultiPredecessorMerges(cfg, forcedOffsets, deferStatementMerges);
 
             BasicBlock start = cfg.getStart();
@@ -206,20 +200,53 @@ public class DuplicateMergeCFGReducer extends CmpDepthCFGReducer {
         return duplicateForSinglePredecessor(predecessor, target);
     }
 
+    private void addEveryMerge(ControlFlowGraph cfg, Set<Integer> forcedOffsets) {
+        if (!jumpToEveryMerge || !forcedOffsets.isEmpty()) {
+            return;
+        }
+        for (BasicBlock basicBlock : cfg.getBasicBlocks()) {
+            if (basicBlock.getPredecessors().size() > 1 && basicBlock.matchType(TYPE_CONDITIONAL_BRANCH | TYPE_STATEMENTS)) {
+                forcedOffsets.add(basicBlock.getFromOffset());
+            }
+        }
+    }
+
     /** @return for each block (by its index) the number of conditions which it depends on: the conditional blocks which dominate it */
     private static int[] nestingDepths(ControlFlowGraph cfg) {
+        List<BasicBlock> blocks = cfg.getBasicBlocks();
+        BitSet[] dominators = computeDominators(cfg);
+        BitSet conditions = new BitSet(dominators.length);
+
+        for (BasicBlock block : blocks) {
+            if (block.matchType(TYPE_CONDITIONAL_BRANCH)) {
+                conditions.set(block.getIndex());
+            }
+        }
+
+        int[] depths = new int[dominators.length];
+
+        for (BasicBlock block : blocks) {
+            BitSet dominating = (BitSet) dominators[block.getIndex()].clone();
+
+            dominating.and(conditions);
+            dominating.clear(block.getIndex());
+            depths[block.getIndex()] = dominating.cardinality();
+        }
+        return depths;
+    }
+
+    /** @return for each block (by its index) the blocks which dominate it, itself included */
+    private static BitSet[] computeDominators(ControlFlowGraph cfg) {
         List<BasicBlock> blocks = cfg.getBasicBlocks();
         int size = blocks.stream().mapToInt(BasicBlock::getIndex).max().orElse(-1) + 1;
         BitSet[] dominators = new BitSet[size];
         BitSet all = new BitSet(size);
+        BasicBlock start = cfg.getStart();
 
         all.set(0, size);
         for (BasicBlock block : blocks) {
             dominators[block.getIndex()] = (BitSet) all.clone();
         }
-
-        BasicBlock start = cfg.getStart();
-
         dominators[start.getIndex()] = new BitSet();
         dominators[start.getIndex()].set(start.getIndex());
 
@@ -231,9 +258,7 @@ public class DuplicateMergeCFGReducer extends CmpDepthCFGReducer {
                 if (block != start && !block.getPredecessors().isEmpty()) {
                     BitSet updated = (BitSet) all.clone();
 
-                    for (BasicBlock predecessor : block.getPredecessors()) {
-                        updated.and(dominators[predecessor.getIndex()]);
-                    }
+                    block.getPredecessors().forEach(predecessor -> updated.and(dominators[predecessor.getIndex()]));
                     updated.set(block.getIndex());
                     if (!updated.equals(dominators[block.getIndex()])) {
                         dominators[block.getIndex()] = updated;
@@ -242,25 +267,7 @@ public class DuplicateMergeCFGReducer extends CmpDepthCFGReducer {
                 }
             }
         }
-
-        BitSet conditions = new BitSet(size);
-
-        for (BasicBlock block : blocks) {
-            if (block.matchType(TYPE_CONDITIONAL_BRANCH)) {
-                conditions.set(block.getIndex());
-            }
-        }
-
-        int[] depths = new int[size];
-
-        for (BasicBlock block : blocks) {
-            BitSet dominating = (BitSet) dominators[block.getIndex()].clone();
-
-            dominating.and(conditions);
-            dominating.clear(block.getIndex());
-            depths[block.getIndex()] = dominating.cardinality();
-        }
-        return depths;
+        return dominators;
     }
 
     @Override

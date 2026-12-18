@@ -1,5 +1,0 @@
-# The classes of ECJ 3.44.0 which the pipeline keeps as they were released: their decompiled sources do not compile, or the compiler
-# tests fail with them. Every other class of the released jar is replaced by the one compiled from its decompiled source.
-# A line is removed once the decompiler gets the class right.
-
-# A method is not decompiled, or throws null

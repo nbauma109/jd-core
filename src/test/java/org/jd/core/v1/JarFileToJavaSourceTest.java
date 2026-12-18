@@ -57,7 +57,6 @@ import java.util.jar.JarFile;
 import java.util.jar.JarInputStream;
 import java.util.jar.JarOutputStream;
 import java.util.jar.Manifest;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
@@ -323,9 +322,9 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
     private static final String ECJ_COMMIT = "745799bf0e1c8bd0f2b25f36880bd1c3505e21a3";
 
     /**
-     * ECJ is an Eclipse plugin which Tycho builds: its decompiled classes are compiled and tested with a plain Maven build instead. The
-     * classes which the decompiler does not get right yet (see 'released-classes.txt') are the released ones: the list is meant to
-     * shrink. The test classes which run are the ones which pass with it, and their list is meant to grow.
+     * ECJ is an Eclipse plugin which Tycho builds: its decompiled classes are compiled and tested with a plain Maven build instead. Every
+     * class of the released jar is replaced by the one which is compiled from its decompiled source. The test classes which run are the
+     * ones which pass with it, and their list is meant to grow.
      */
     @Test
     public void testECJ() throws Exception {
@@ -337,9 +336,6 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
         Files.copy(resources.resolve("pom.xml"), buildDir.resolve("pom.xml"));
         FileUtils.copyDirectory(resources.resolve("stubs").toFile(), buildDir.resolve("stubs").toFile());
 
-        Set<String> kept = Files.readAllLines(resources.resolve("released-classes.txt")).stream()
-                .filter(line -> !line.isBlank() && !line.startsWith("#"))
-                .collect(Collectors.toSet());
         Set<String> decompiled = new HashSet<>();
         byte[] released;
 
@@ -357,14 +353,12 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
                     && !MODULE_INFO_CLASS.matcher(path).matches()) {
                 String internalTypeName = ClassUtil.getInternalName(path);
 
-                if (!kept.contains(internalTypeName)) {
-                    printer.init();
-                    new ClassFileToJavaSourceDecompiler().decompile(loader, printer, internalTypeName, configuration);
-                    Path source = buildDir.resolve("src/main/java").resolve(internalTypeName + ".java");
-                    Files.createDirectories(source.getParent());
-                    Files.writeString(source, printer.toString());
-                    decompiled.add(internalTypeName);
-                }
+                printer.init();
+                new ClassFileToJavaSourceDecompiler().decompile(loader, printer, internalTypeName, configuration);
+                Path source = buildDir.resolve("src/main/java").resolve(internalTypeName + ".java");
+                Files.createDirectories(source.getParent());
+                Files.writeString(source, printer.toString());
+                decompiled.add(internalTypeName);
             }
         }
 

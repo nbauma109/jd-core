@@ -433,18 +433,6 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
         }
     }
 
-    /**
-     * 'testInsertBreakSpecialHandling' passes no event to the action, which then works on the text component which had the focus last, left by an
-     * earlier test. The test does not run on the event thread, where an insertion moves no caret: the action reads the line before the first one
-     * ('ArrayIndexOutOfBoundsException', also with the released jar). The test forgets the focused component first, which a component does when
-     * it is removed: its assertions are the upstream ones.
-     */
-    private static void forgetFocusedTextComponent(Path projectDir) throws IOException {
-        replaceTestAssertion(projectDir.resolve("src/test/java/org/fife/ui/rsyntaxtextarea/RSyntaxDocumentTest.java"),
-                "\tvoid testInsertBreakSpecialHandling() {\n\n",
-                "\tvoid testInsertBreakSpecialHandling() {\n\n\t\t// No text component has the focus, as in a new JVM: with no event, the action has nothing to work on\n\t\tRSyntaxTextArea focused = new RSyntaxTextArea();\n\t\tfor (java.awt.event.FocusListener listener : focused.getFocusListeners()) {\n\t\t\tlistener.focusGained(new java.awt.event.FocusEvent(focused, java.awt.event.FocusEvent.FOCUS_GAINED));\n\t\t}\n\t\tfocused.removeNotify();\n\n");
-    }
-
     /** Keep the upstream network tests protocol-equivalent while removing their external service dependency. */
     private static void configureLocalWebTests(Path projectDir, String repoName, LocalWebFixture fixture) throws IOException {
         if ("commons-io".equals(repoName)) {
@@ -861,7 +849,6 @@ public class JarFileToJavaSourceTest extends AbstractJdTest {
                     Files.move(rtf, canonical);
                 }
                 restoreFontTestDefaults(projectDir.toPath());
-                forgetFocusedTextComponent(projectDir.toPath());
             }
 
             // Some projects generate part of their sources from templates (e.g. gson's GsonBuildConfig): the

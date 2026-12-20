@@ -56,7 +56,7 @@ public final class EnclosingMethods {
 
     /**
      * A local class is only created by the initializer which declares it, or by the code of the local classes that initializer creates: the static
-     * initializer of the outer class, when its '<clinit>', one of the lambdas it declares, or a method of a local class created that way, creates it
+     * initializer of the outer class, when its {@code <clinit>}, one of the lambdas it declares, or a method of a local class created that way, creates it
      */
     public static boolean isCreatedByTheStaticInitializer(ClassFile classFile, ClassFile outerClassFile) {
         return isCreatedByTheStaticInitializer(classFile, outerClassFile, new HashSet<>());

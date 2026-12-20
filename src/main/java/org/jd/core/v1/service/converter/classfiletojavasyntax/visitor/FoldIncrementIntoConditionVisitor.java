@@ -27,10 +27,10 @@ import org.jd.core.v1.service.converter.classfiletojavasyntax.model.javasyntax.e
 import org.jd.core.v1.service.converter.classfiletojavasyntax.model.localvariable.AbstractLocalVariable;
 
 /**
- * 'if (i > 10 && ++i != 15)': the 'iinc' of the second operand of a test is a statement of the byte code, which has to be evaluated by the
+ * {@code if (i > 10 && ++i != 15)}: the 'iinc' of the second operand of a test is a statement of the byte code, which has to be evaluated by the
  * test: the first use of the variable in the operand, in the order of the evaluation, becomes '++i'. That use must be a value: '++i' is not
  * the operand of another increment or the target of an assignment, and it executes whenever the statement did: the statement is kept
- * if the use is in the right operand of '&&' or '||' or in a branch of a ternary operator, or if an operation which can throw is evaluated before
+ * if the use is in the right operand of {@code &&} or {@code ||} or in a branch of a ternary operator, or if an operation which can throw is evaluated before
  * the use (the handler would see the variable before the increment).
  */
 public final class FoldIncrementIntoConditionVisitor {

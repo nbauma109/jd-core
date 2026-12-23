@@ -193,7 +193,6 @@ public class ObjectLocalVariable extends AbstractLocalVariable {
     private static boolean hasMatchingTypeArgumentArity(TypeTypes typeTypes, BaseTypeArgument typeArguments) {
         return typeTypes != null
                 && typeTypes.getTypeParameters() != null
-                && typeArguments != null
                 && typeTypes.getTypeParameters().size() == typeArguments.typeArgumentSize();
     }
 

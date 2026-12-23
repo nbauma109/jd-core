@@ -10,10 +10,16 @@ package org.jd.core.v1;
 import org.jd.core.v1.compiler.CompilerUtil;
 import org.jd.core.v1.compiler.InMemoryClassLoader;
 import org.jd.core.v1.compiler.InMemoryJavaSourceFileObject;
+import org.jd.core.v1.model.javasyntax.type.ObjectType;
+import org.jd.core.v1.model.javasyntax.type.TypeArguments;
 import org.jd.core.v1.printer.NoLineNumberPrinter;
+import org.jd.core.v1.service.converter.classfiletojavasyntax.model.localvariable.ObjectLocalVariable;
+import org.jd.core.v1.service.converter.classfiletojavasyntax.util.TypeMaker;
 import org.junit.Test;
 
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Verifies that {@code ObjectLocalVariable} does not copy type arguments from an assignable
@@ -136,5 +142,72 @@ public class GenericArityMismatchTest extends AbstractJdTest {
                 }
                 """;
         roundTripSame("SubArity", source);
+    }
+
+    @Test
+    public void testObjectLocalVariableTypeArgumentArityBranches() {
+        TypeMaker typeMaker = new TypeMaker();
+        Map<String, org.jd.core.v1.model.javasyntax.type.BaseType> bounds = Collections.emptyMap();
+
+        ObjectType rawMap = typeMaker.makeFromInternalTypeName("java/util/Map");
+        ObjectType hashMapTwoArgs = typeMaker.makeFromInternalTypeName("java/util/HashMap")
+                .createType(new TypeArguments(List.of(ObjectType.TYPE_STRING, ObjectType.TYPE_OBJECT)));
+        ObjectType hashMapOneArg = typeMaker.makeFromInternalTypeName("java/util/HashMap")
+                .createType(ObjectType.TYPE_STRING);
+        ObjectType mapTwoArgs = rawMap.createType(new TypeArguments(List.of(ObjectType.TYPE_STRING, ObjectType.TYPE_OBJECT)));
+
+        // typeOnRight: matching arity copies type arguments
+        ObjectLocalVariable matchingRight = new ObjectLocalVariable(typeMaker, 0, 0, rawMap, "m");
+        matchingRight.typeOnRight(bounds, hashMapTwoArgs);
+        assertEquals(mapTwoArgs, matchingRight.getType());
+
+        // typeOnRight: mismatched arity leaves variable raw
+        ObjectLocalVariable mismatchRight = new ObjectLocalVariable(typeMaker, 0, 0, rawMap, "m");
+        mismatchRight.typeOnRight(bounds, hashMapOneArg);
+        assertEquals(rawMap, mismatchRight.getType());
+
+        // typeOnRight: non-generic subtype (getTypeParameters() == null) leaves variable raw
+        ObjectType rawComparable = typeMaker.makeFromInternalTypeName("java/lang/Comparable");
+        ObjectLocalVariable nonGenericRight = new ObjectLocalVariable(typeMaker, 0, 0, ObjectType.TYPE_STRING, "s");
+        nonGenericRight.typeOnRight(bounds, rawComparable.createType(ObjectType.TYPE_STRING));
+        assertEquals(ObjectType.TYPE_STRING, nonGenericRight.getType());
+
+        // typeOnLeft: matching arity copies type arguments
+        ObjectType rawHashMap = typeMaker.makeFromInternalTypeName("java/util/HashMap");
+        ObjectLocalVariable matchingLeft = new ObjectLocalVariable(typeMaker, 0, 0, rawHashMap, "hm");
+        matchingLeft.typeOnLeft(bounds, mapTwoArgs);
+        assertEquals(hashMapTwoArgs, matchingLeft.getType());
+
+        // typeOnLeft: mismatched arity leaves variable raw
+        ObjectType mapOneArg = rawMap.createType(ObjectType.TYPE_STRING);
+        ObjectLocalVariable mismatchLeft = new ObjectLocalVariable(typeMaker, 0, 0, rawHashMap, "hm");
+        mismatchLeft.typeOnLeft(bounds, mapOneArg);
+        assertEquals(rawHashMap, mismatchLeft.getType());
+
+        // typeOnLeft: non-generic subtype (getTypeParameters() == null) leaves variable raw
+        ObjectLocalVariable nonGenericLeft = new ObjectLocalVariable(typeMaker, 0, 0, ObjectType.TYPE_STRING, "s");
+        nonGenericLeft.typeOnLeft(bounds, rawComparable.createType(ObjectType.TYPE_STRING));
+        assertEquals(ObjectType.TYPE_STRING, nonGenericLeft.getType());
+
+        // typeOnRight: non-generic Object vs generic ObjectType
+        ObjectLocalVariable objectRight = new ObjectLocalVariable(typeMaker, 0, 0, ObjectType.TYPE_OBJECT, "o");
+        objectRight.typeOnRight(bounds, hashMapTwoArgs);
+        assertEquals(ObjectType.TYPE_OBJECT, objectRight.getType());
+
+        // typeOnRight / typeOnLeft: unknown type (makeTypeTypes() == null) leaves variable raw
+        ObjectType unknownRaw = new ObjectType("com/example/Unknown", "com.example.Unknown", "Unknown");
+        TypeMaker stubMaker = new TypeMaker() {
+            @Override
+            public boolean isAssignable(Map<String, org.jd.core.v1.model.javasyntax.type.BaseType> b, ObjectType left, ObjectType right) {
+                return true;
+            }
+        };
+        ObjectLocalVariable nullTypesRight = new ObjectLocalVariable(stubMaker, 0, 0, unknownRaw, "u");
+        nullTypesRight.typeOnRight(bounds, mapTwoArgs);
+        assertEquals(unknownRaw, nullTypesRight.getType());
+
+        ObjectLocalVariable nullTypesLeft = new ObjectLocalVariable(stubMaker, 0, 0, unknownRaw, "u");
+        nullTypesLeft.typeOnLeft(bounds, mapTwoArgs);
+        assertEquals(unknownRaw, nullTypesLeft.getType());
     }
 }

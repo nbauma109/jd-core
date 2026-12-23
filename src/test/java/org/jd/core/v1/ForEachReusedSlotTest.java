@@ -25,11 +25,12 @@ public class ForEachReusedSlotTest extends AbstractJdTest {
     private String roundTripSame(String name, String source) throws Exception {
         String printed = null;
 
-        for (String compiler : new String[] {"javac", "ecj", "ecj-build"}) {
+        for (String compiler : new String[] {"javac", "javac-no-lvt", "ecj", "ecj-build"}) {
             InMemoryClassLoader original = new InMemoryClassLoader();
             InMemoryJavaSourceFileObject file = new InMemoryJavaSourceFileObject(name, source);
             List<String> errors = switch (compiler) {
                 case "javac" -> CompilerUtil.compileWithJavac("17", original, file);
+                case "javac-no-lvt" -> CompilerUtil.compileWithJavacWithoutLocalVariables("17", original, file);
                 case "ecj" -> CompilerUtil.compileWithEclipse("17", original, file);
                 default -> CompilerUtil.compileWithEclipseDiscardingUnusedValues("17", original, file);
             };

@@ -908,9 +908,6 @@ public final class LoopStatementMaker {
      * removing it from the frame leaves that earlier variable unnamed ({@code null}).
      */
     private static void removeSyntheticIfUnusedBefore(LocalVariableMaker localVariableMaker, AbstractLocalVariable lv, int startOffset) {
-        if (lv == null) {
-            return;
-        }
         for (LocalVariableReference ref : lv.getReferences()) {
             if (ref instanceof ClassFileLocalVariableReferenceExpression expr && expr.getOffset() < startOffset) {
                 return;

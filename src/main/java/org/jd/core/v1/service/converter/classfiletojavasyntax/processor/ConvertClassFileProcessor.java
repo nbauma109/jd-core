@@ -427,7 +427,7 @@ public class ConvertClassFileProcessor {
             annotationReferences = withTypeAnnotations(converter, annotationReferences, field, typeField);
             variableInitializer = convertFieldInitializer(field, typeField);
             fieldDeclarator = new FieldDeclarator(field.getName(), variableInitializer);
-            if (!classFile.isRecord()) {
+            if (!classFile.isRecord() || field.isStatic()) {
                 list.add(new ClassFileFieldDeclaration(annotationReferences, field.getAccessFlags(), typeField, fieldDeclarator));
             }
         }

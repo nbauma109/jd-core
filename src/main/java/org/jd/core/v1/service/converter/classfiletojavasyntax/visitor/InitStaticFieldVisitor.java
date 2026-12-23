@@ -18,6 +18,7 @@ import org.jd.core.v1.model.javasyntax.declaration.ExpressionVariableInitializer
 import org.jd.core.v1.model.javasyntax.declaration.FieldDeclaration;
 import org.jd.core.v1.model.javasyntax.declaration.FieldDeclarator;
 import org.jd.core.v1.model.javasyntax.declaration.InterfaceDeclaration;
+import org.jd.core.v1.model.javasyntax.declaration.RecordDeclaration;
 import org.jd.core.v1.model.javasyntax.declaration.LocalVariableDeclarator;
 import org.jd.core.v1.model.javasyntax.declaration.MethodDeclaration;
 import org.jd.core.v1.model.javasyntax.declaration.StaticInitializerDeclaration;
@@ -80,6 +81,12 @@ public class InitStaticFieldVisitor extends AbstractJavaSyntaxVisitor {
 
     @Override
     public void visit(InterfaceDeclaration declaration) {
+        this.internalTypeName = declaration.getInternalTypeName();
+        safeAccept(declaration.getBodyDeclaration());
+    }
+
+    @Override
+    public void visit(RecordDeclaration declaration) {
         this.internalTypeName = declaration.getInternalTypeName();
         safeAccept(declaration.getBodyDeclaration());
     }

@@ -1004,6 +1004,9 @@ public class StatementMaker {
                 if (!subStatements.isEmpty() && isBreak(subStatements.getLast())) {
                     subStatements.removeLast();
                 }
+                if (ruleResult.isNewArray()) {
+                    ruleResult = NewArrayMaker.make(subStatements, ruleResult);
+                }
             } else if (stack.size() != entryStack.size()) {
                 parsedGroups.add(new ParsedRuleGroup(first.isDefaultCase(), i, j, subStatements, null, patternVariable));
                 return false;

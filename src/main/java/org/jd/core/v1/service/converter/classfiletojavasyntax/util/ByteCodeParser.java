@@ -1989,7 +1989,7 @@ public class ByteCodeParser {
 
     /** 'handle.invokeExact(...)' has the type of the call site: the source casts the result to it, the descriptor tells which */
     private Expression castToDescriptorReturnType(int lineNumber, Expression call, String descriptor) {
-        Type returned = typeMaker.makeFromDescriptor(descriptor.substring(descriptor.indexOf(')') + 1));
+        Type returned = typeMaker.makeFromSignature(descriptor.substring(descriptor.indexOf(')') + 1));
 
         return TYPE_OBJECT.equals(returned) ? call : new CastExpression(lineNumber, returned, call);
     }

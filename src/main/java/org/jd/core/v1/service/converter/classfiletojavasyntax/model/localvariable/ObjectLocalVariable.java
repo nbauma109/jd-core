@@ -7,6 +7,7 @@
 package org.jd.core.v1.service.converter.classfiletojavasyntax.model.localvariable;
 
 import org.jd.core.v1.model.javasyntax.type.BaseType;
+import org.jd.core.v1.model.javasyntax.type.BaseTypeArgument;
 import org.jd.core.v1.model.javasyntax.type.ObjectType;
 import org.jd.core.v1.model.javasyntax.type.Type;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.util.TypeMaker;
@@ -144,7 +145,7 @@ public class ObjectLocalVariable extends AbstractLocalVariable {
                             TypeTypes thisTypeTypes = typeMaker.makeTypeTypes(thisObjectType.getInternalName());
                             if (typeMaker.isAssignable(typeBounds, thisObjectType, otherObjectType)
                                 && thisObjectType.getTypeArguments() == null && otherObjectType.getTypeArguments() != null
-                                && thisTypeTypes != null && thisTypeTypes.getTypeParameters() != null) {
+                                && hasMatchingTypeArgumentArity(thisTypeTypes, otherObjectType.getTypeArguments())) {
                                 // Keep type, update type arguments
                                 this.type = thisObjectType.createType(otherObjectType.getTypeArguments());
                                 fireChangeEvent(typeBounds);
@@ -179,7 +180,7 @@ public class ObjectLocalVariable extends AbstractLocalVariable {
                     TypeTypes thisTypeTypes = typeMaker.makeTypeTypes(thisObjectType.getInternalName());
                     if (typeMaker.isAssignable(typeBounds, otherObjectType, thisObjectType)
                         && thisObjectType.getTypeArguments() == null && otherObjectType.getTypeArguments() != null
-                        && thisTypeTypes != null && thisTypeTypes.getTypeParameters() != null) {
+                        && hasMatchingTypeArgumentArity(thisTypeTypes, otherObjectType.getTypeArguments())) {
                         // Keep type, update type arguments
                         this.type = thisObjectType.createType(otherObjectType.getTypeArguments());
                         fireChangeEvent(typeBounds);
@@ -187,6 +188,13 @@ public class ObjectLocalVariable extends AbstractLocalVariable {
                 }
             }
         }
+    }
+
+    private static boolean hasMatchingTypeArgumentArity(TypeTypes typeTypes, BaseTypeArgument typeArguments) {
+        return typeTypes != null
+                && typeTypes.getTypeParameters() != null
+                && typeArguments != null
+                && typeTypes.getTypeParameters().size() == typeArguments.typeArgumentSize();
     }
 
     @Override

@@ -709,12 +709,12 @@ public abstract class ControlFlowGraphReducer {
         }
 
         if (next.matchType(TYPE_CONDITIONAL_BRANCH|GROUP_CONDITION)) {
-            // Test line numbers (allow a single comment or blank line inside a multi-line disjunction,
-            // where 'next.getNext() == branch' distinguishes it from nested conditionals)
+            // Test line numbers (for a disjunction 'next.getNext() == branch', any number of comment or blank
+            // lines may separate the operands without changing the control-flow structure)
             int lineNumber1 = basicBlock.getLastLineNumber();
             int lineNumber2 = next.getFirstLineNumber();
 
-            if (lineNumber2 - lineNumber1 <= 1 || (lineNumber2 - lineNumber1 <= 2 && next.getPredecessors().size() == 1 && next.getNext() == branch)) {
+            if (lineNumber2 - lineNumber1 <= 1 || (next.getPredecessors().size() == 1 && next.getNext() == branch)) {
                 change = aggregateConditionalBranches(next);
 
                 if (next.matchType(TYPE_CONDITIONAL_BRANCH|GROUP_CONDITION) && next.getPredecessors().size() == 1) {
@@ -749,11 +749,12 @@ public abstract class ControlFlowGraphReducer {
         }
 
         if (branch.matchType(TYPE_CONDITIONAL_BRANCH|GROUP_CONDITION)) {
-            // Test line numbers (allow a single comment/blank line inside a multi-line '||' condition)
+            // Test line numbers (for a disjunction 'branch.getNext() == next', any number of comment or blank
+            // lines may separate the operands without changing the control-flow structure)
             int lineNumber1 = basicBlock.getLastLineNumber();
             int lineNumber2 = branch.getFirstLineNumber();
 
-            if (lineNumber2 - lineNumber1 <= 1 || (lineNumber2 - lineNumber1 <= 2 && branch.getPredecessors().size() == 1 && branch.getNext() == next)) {
+            if (lineNumber2 - lineNumber1 <= 1 || (branch.getPredecessors().size() == 1 && branch.getNext() == next)) {
                 change = aggregateConditionalBranches(branch);
 
                 if (branch.matchType(TYPE_CONDITIONAL_BRANCH|GROUP_CONDITION) && branch.getPredecessors().size() == 1) {

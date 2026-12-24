@@ -709,12 +709,7 @@ public abstract class ControlFlowGraphReducer {
         }
 
         if (next.matchType(TYPE_CONDITIONAL_BRANCH|GROUP_CONDITION)) {
-            // Test line numbers (for a disjunction 'next.getNext() == branch', any number of comment or blank
-            // lines may separate the operands without changing the control-flow structure)
-            int lineNumber1 = basicBlock.getLastLineNumber();
-            int lineNumber2 = next.getFirstLineNumber();
-
-            if (lineNumber2 - lineNumber1 <= 1 || (next.getPredecessors().size() == 1 && next.getNext() == branch)) {
+            if (canAggregateConditionalBranches(basicBlock, next, branch)) {
                 change = aggregateConditionalBranches(next);
 
                 if (next.matchType(TYPE_CONDITIONAL_BRANCH|GROUP_CONDITION) && next.getPredecessors().size() == 1) {
@@ -749,12 +744,7 @@ public abstract class ControlFlowGraphReducer {
         }
 
         if (branch.matchType(TYPE_CONDITIONAL_BRANCH|GROUP_CONDITION)) {
-            // Test line numbers (for a disjunction 'branch.getNext() == next', any number of comment or blank
-            // lines may separate the operands without changing the control-flow structure)
-            int lineNumber1 = basicBlock.getLastLineNumber();
-            int lineNumber2 = branch.getFirstLineNumber();
-
-            if (lineNumber2 - lineNumber1 <= 1 || (branch.getPredecessors().size() == 1 && branch.getNext() == next)) {
+            if (canAggregateConditionalBranches(basicBlock, branch, next)) {
                 change = aggregateConditionalBranches(branch);
 
                 if (branch.matchType(TYPE_CONDITIONAL_BRANCH|GROUP_CONDITION) && branch.getPredecessors().size() == 1) {
@@ -779,6 +769,15 @@ public abstract class ControlFlowGraphReducer {
         return change;
     }
 
+
+    private static boolean canAggregateConditionalBranches(BasicBlock basicBlock, BasicBlock operand, BasicBlock sharedTarget) {
+        int lineGap = operand.getFirstLineNumber() - basicBlock.getLastLineNumber();
+
+        // For widely separated lines, require consecutive bytecode. Removing an explicit
+        // goto (e.g. a continue) can make two separate if statements share a target too.
+        return lineGap <= 1 || (operand.getPredecessors().size() == 1 && operand.getNext() == sharedTarget
+                && (lineGap <= 2 || basicBlock.getToOffset() == operand.getFromOffset()));
+    }
 
     private boolean checkNoIINC(BasicBlock basicBlock, BasicBlock next) {
         if (doPreReduce()) {

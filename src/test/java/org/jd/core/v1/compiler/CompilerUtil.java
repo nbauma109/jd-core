@@ -96,6 +96,23 @@ public class CompilerUtil {
         return errorsOf(compileWithCompiler(javac, options(preferredJavaVersion), List.of(source), classLoader), "javac");
     }
 
+    /**
+     * Compiles with javac only, without local-variable debug tables ({@code -g:lines,source}).
+     *
+     * @return the errors, none if the source compiles
+     */
+    public static List<String> compileWithJavacWithoutLocalVariables(String preferredJavaVersion, InMemoryClassLoader classLoader, InMemoryJavaSourceFileObject source)
+            throws Exception {
+        JavaCompiler javac = ToolProvider.getSystemJavaCompiler();
+
+        if (javac == null) {
+            return List.of("No javac is available");
+        }
+        List<String> options = new ArrayList<>(options(preferredJavaVersion));
+        options.set(0, "-g:lines,source");
+        return errorsOf(compileWithCompiler(javac, options, List.of(source), classLoader), "javac");
+    }
+
     private static List<String> errorsOf(CompilationResult result, String compilerName) {
         if (result.compilationSuccess) {
             return List.of();

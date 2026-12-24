@@ -48,6 +48,7 @@ import org.jd.core.v1.service.converter.classfiletojavasyntax.model.javasyntax.s
 import org.jd.core.v1.service.converter.classfiletojavasyntax.model.javasyntax.statement.ClassFileIfStatement;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.model.localvariable.AbstractLocalVariable;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.model.localvariable.GenericLocalVariable;
+import org.jd.core.v1.service.converter.classfiletojavasyntax.model.localvariable.LocalVariableReference;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.model.localvariable.ObjectLocalVariable;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.visitor.ChangeFrameOfLocalVariablesVisitor;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.visitor.CreateTypeFromTypeArgumentVisitor;
@@ -853,11 +854,14 @@ public final class LoopStatementMaker {
         }
 
         // Found
-        statements.removeLast();
-        statements.removeLast();
-        if (arrayAssignment == null) {
-            statements.removeLast();
-        }
+        Expression indexInit = statements.removeLast().getExpression();
+        Expression lengthInit = statements.removeLast().getExpression();
+        Expression arrayInit = arrayAssignment == null ? statements.removeLast().getExpression() : arrayAssignment;
+        int forEachStartOffset = Math.min(
+                ((ClassFileLocalVariableReferenceExpression) arrayInit.getLeftExpression()).getOffset(),
+                Math.min(
+                        ((ClassFileLocalVariableReferenceExpression) lengthInit.getLeftExpression()).getOffset(),
+                        ((ClassFileLocalVariableReferenceExpression) indexInit.getLeftExpression()).getOffset()));
 
         subStatements.removeFirst();
         if (updateAtTheEnd) {
@@ -879,9 +883,9 @@ public final class LoopStatementMaker {
             item.typeOnRight(typeBounds, type);
         }
 
-        localVariableMaker.removeLocalVariable(syntheticArray);
-        localVariableMaker.removeLocalVariable(syntheticIndex);
-        localVariableMaker.removeLocalVariable(syntheticLength);
+        removeSyntheticIfUnusedBefore(localVariableMaker, syntheticArray, forEachStartOffset);
+        removeSyntheticIfUnusedBefore(localVariableMaker, syntheticIndex, forEachStartOffset);
+        removeSyntheticIfUnusedBefore(localVariableMaker, syntheticLength, forEachStartOffset);
 
         if (array instanceof CastExpression castExpression) {
             Type leftArrayType = item.getType().createType(item.getType().getDimension() + 1);
@@ -895,6 +899,21 @@ public final class LoopStatementMaker {
         }
 
         return newForEachStatement(item, array, subStatements, updateOffset);
+    }
+
+    /**
+     * Removes a synthetic enhanced-for local variable only when no surviving reference before the loop
+     * shares its slot. Without debug info, a compiler may reuse the slot of an earlier real variable
+     * (such as a cached {@code array.length}) for a subsequent enhanced-for loop's synthetic variable;
+     * removing it from the frame leaves that earlier variable unnamed ({@code null}).
+     */
+    private static void removeSyntheticIfUnusedBefore(LocalVariableMaker localVariableMaker, AbstractLocalVariable lv, int startOffset) {
+        for (LocalVariableReference ref : lv.getReferences()) {
+            if (ref instanceof ClassFileLocalVariableReferenceExpression expr && expr.getOffset() < startOffset) {
+                return;
+            }
+        }
+        localVariableMaker.removeLocalVariable(lv);
     }
 
     private static ClassFileForEachStatement newForEachStatement(AbstractLocalVariable item, Expression array, Statements subStatements, int updateOffset) {

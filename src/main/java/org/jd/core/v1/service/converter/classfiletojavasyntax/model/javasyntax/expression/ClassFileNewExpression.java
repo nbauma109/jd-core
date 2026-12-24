@@ -17,6 +17,7 @@ import org.jd.core.v1.model.javasyntax.type.ObjectType;
 public class ClassFileNewExpression extends NewExpression {
     private BaseType parameterTypes;
     private boolean bound;
+    private Boolean varArgsOverride;
 
     public ClassFileNewExpression(int lineNumber, ObjectType type, boolean varArgs, boolean diamondPossible) {
         super(lineNumber, type, null, varArgs,diamondPossible);
@@ -26,6 +27,15 @@ public class ClassFileNewExpression extends NewExpression {
     public ClassFileNewExpression(int lineNumber, ObjectType type, BodyDeclaration bodyDeclaration, boolean bound, boolean varArgs, boolean diamondPossible) {
         super(lineNumber, type, null, bodyDeclaration, varArgs, diamondPossible);
         this.bound = bound;
+    }
+
+    @Override
+    public boolean isVarArgs() {
+        return varArgsOverride != null ? varArgsOverride : super.isVarArgs();
+    }
+
+    public void setVarArgsOverride(Boolean varArgsOverride) {
+        this.varArgsOverride = varArgsOverride;
     }
 
     public BaseType getParameterTypes() {

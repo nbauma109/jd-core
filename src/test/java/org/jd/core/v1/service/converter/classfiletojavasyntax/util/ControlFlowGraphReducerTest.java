@@ -14,12 +14,50 @@ import org.apache.bcel.classfile.LineNumber;
 import org.apache.bcel.classfile.LineNumberTable;
 import org.apache.bcel.classfile.Method;
 import org.apache.bcel.generic.ConstantPoolGen;
+import org.jd.core.v1.service.converter.classfiletojavasyntax.model.cfg.BasicBlock;
+import org.jd.core.v1.service.converter.classfiletojavasyntax.model.cfg.ControlFlowGraph;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.util.cfg.MinDepthCFGReducer;
 import org.junit.Test;
 
+import static org.jd.core.v1.service.converter.classfiletojavasyntax.model.cfg.BasicBlock.TYPE_CONDITION;
+import static org.jd.core.v1.service.converter.classfiletojavasyntax.model.cfg.BasicBlock.TYPE_CONDITIONAL_BRANCH;
+import static org.jd.core.v1.service.converter.classfiletojavasyntax.model.cfg.BasicBlock.TYPE_CONDITION_OR;
+import static org.jd.core.v1.service.converter.classfiletojavasyntax.model.cfg.BasicBlock.TYPE_STATEMENTS;
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 
 public class ControlFlowGraphReducerTest {
+
+    @Test
+    public void testWidenedDisjunctionLineGapRequiresConsecutiveBytecode() {
+        for (boolean operandOnBranch : new boolean[] {false, true}) {
+            assertEquals(TYPE_CONDITION_OR, aggregateDisjunction(operandOnBranch, 3));
+            assertEquals(TYPE_CONDITION, aggregateDisjunction(operandOnBranch, 6));
+        }
+    }
+
+    private static int aggregateDisjunction(boolean operandOnBranch, int operandOffset) {
+        ControlFlowGraph cfg = new ControlFlowGraph(null);
+        // Model the CFG after goto removal. A three-byte hole between the operands
+        // represents an explicit goto, as emitted for separate if/continue statements.
+        cfg.setOffsetToLineNumbers(new int[] {10, 10, 10, 15, 15, 15, 15, 15, 15, 16, 16});
+        BasicBlock first = cfg.newBasicBlock(TYPE_CONDITIONAL_BRANCH, 0, 3);
+        BasicBlock operand = cfg.newBasicBlock(TYPE_CONDITIONAL_BRANCH, operandOffset, 9);
+        BasicBlock sharedTarget = cfg.newBasicBlock(TYPE_STATEMENTS, 9, 10);
+        BasicBlock otherTarget = cfg.newBasicBlock(TYPE_STATEMENTS, 10, 11);
+        first.setNext(operandOnBranch ? sharedTarget : operand);
+        first.setBranch(operandOnBranch ? operand : sharedTarget);
+        operand.setNext(sharedTarget);
+        operand.setBranch(otherTarget);
+        operand.getPredecessors().add(first);
+        sharedTarget.getPredecessors().add(first);
+        sharedTarget.getPredecessors().add(operand);
+        otherTarget.getPredecessors().add(operand);
+
+        ControlFlowGraphReducer reducer = new MinDepthCFGReducer(false);
+        reducer.aggregateConditionalBranches(first);
+        return first.getType();
+    }
 
     @Test
     public void testSearchUpdateBlockSkipsUnknownLineNumberBlock() {

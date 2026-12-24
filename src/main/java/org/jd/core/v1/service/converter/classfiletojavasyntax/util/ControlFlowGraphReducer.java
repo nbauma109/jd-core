@@ -708,64 +708,53 @@ public abstract class ControlFlowGraphReducer {
             }
         }
 
-        if (next.matchType(TYPE_CONDITIONAL_BRANCH|GROUP_CONDITION)) {
-            // Test line numbers (allow a single comment or blank line inside a multi-line disjunction,
-            // where 'next.getNext() == branch' distinguishes it from nested conditionals)
-            int lineNumber1 = basicBlock.getLastLineNumber();
-            int lineNumber2 = next.getFirstLineNumber();
+        if (next.matchType(TYPE_CONDITIONAL_BRANCH|GROUP_CONDITION)
+                && canAggregateConditionalBranches(basicBlock, next, branch)) {
+            change = aggregateConditionalBranches(next);
 
-            if (lineNumber2 - lineNumber1 <= 1 || (lineNumber2 - lineNumber1 <= 2 && next.getPredecessors().size() == 1 && next.getNext() == branch)) {
-                change = aggregateConditionalBranches(next);
+            if (next.matchType(TYPE_CONDITIONAL_BRANCH|GROUP_CONDITION) && next.getPredecessors().size() == 1) {
+                // Aggregate conditional branches
+                if (next.getNext() == branch) {
+                    updateConditionalBranches(basicBlock, createLeftCondition(basicBlock), TYPE_CONDITION_OR, next);
+                    return true;
+                }
+                if (next.getBranch() == branch && checkNoIINC(basicBlock, next)) {
+                    updateConditionalBranches(basicBlock, createLeftInverseCondition(basicBlock), TYPE_CONDITION_AND, next);
+                    return true;
+                }
+                // (a conditional jump to its own successor, as the Eclipse compiler leaves for a ternary operator whose result is
+                // unused, has no two arms: it is no ternary operator)
+                if (next != branch && branch.matchType(TYPE_CONDITIONAL_BRANCH|GROUP_CONDITION)) {
+                    change = aggregateConditionalBranches(branch);
 
-                if (next.matchType(TYPE_CONDITIONAL_BRANCH|GROUP_CONDITION) && next.getPredecessors().size() == 1) {
-                    // Aggregate conditional branches
-                    if (next.getNext() == branch) {
-                        updateConditionalBranches(basicBlock, createLeftCondition(basicBlock), TYPE_CONDITION_OR, next);
-                        return true;
-                    }
-                    if (next.getBranch() == branch && checkNoIINC(basicBlock, next)) {
-                        updateConditionalBranches(basicBlock, createLeftInverseCondition(basicBlock), TYPE_CONDITION_AND, next);
-                        return true;
-                    }
-                    // (a conditional jump to its own successor, as the Eclipse compiler leaves for a ternary operator whose result is
-                    // unused, has no two arms: it is no ternary operator)
-                    if (next != branch && branch.matchType(TYPE_CONDITIONAL_BRANCH|GROUP_CONDITION)) {
-                        change = aggregateConditionalBranches(branch);
-
-                        if (branch.matchType(TYPE_CONDITIONAL_BRANCH|GROUP_CONDITION)) {
-                            if (next.getNext() == branch.getNext() && next.getBranch() == branch.getBranch()) {
-                                updateConditionTernaryOperator2(basicBlock);
-                                return true;
-                            }
-                            if (next.getBranch() == branch.getNext() && next.getNext() == branch.getBranch()) {
-                                updateConditionTernaryOperator2(basicBlock);
-                                branch.inverseCondition();
-                                return true;
-                            }
+                    if (branch.matchType(TYPE_CONDITIONAL_BRANCH|GROUP_CONDITION)) {
+                        if (next.getNext() == branch.getNext() && next.getBranch() == branch.getBranch()) {
+                            updateConditionTernaryOperator2(basicBlock);
+                            return true;
+                        }
+                        if (next.getBranch() == branch.getNext() && next.getNext() == branch.getBranch()) {
+                            updateConditionTernaryOperator2(basicBlock);
+                            branch.inverseCondition();
+                            return true;
                         }
                     }
                 }
             }
         }
 
-        if (branch.matchType(TYPE_CONDITIONAL_BRANCH|GROUP_CONDITION)) {
-            // Test line numbers (allow a single comment/blank line inside a multi-line '||' condition)
-            int lineNumber1 = basicBlock.getLastLineNumber();
-            int lineNumber2 = branch.getFirstLineNumber();
+        if (branch.matchType(TYPE_CONDITIONAL_BRANCH|GROUP_CONDITION)
+                && canAggregateConditionalBranches(basicBlock, branch, next)) {
+            change = aggregateConditionalBranches(branch);
 
-            if (lineNumber2 - lineNumber1 <= 1 || (lineNumber2 - lineNumber1 <= 2 && branch.getPredecessors().size() == 1 && branch.getNext() == next)) {
-                change = aggregateConditionalBranches(branch);
-
-                if (branch.matchType(TYPE_CONDITIONAL_BRANCH|GROUP_CONDITION) && branch.getPredecessors().size() == 1) {
-                    // Aggregate conditional branches
-                    if (branch.getBranch() == next) {
-                        updateConditionalBranches(basicBlock, createLeftCondition(basicBlock), TYPE_CONDITION_AND, branch);
-                        return true;
-                    }
-                    if (branch.getNext() == next) {
-                        updateConditionalBranches(basicBlock, createLeftInverseCondition(basicBlock), TYPE_CONDITION_OR, branch);
-                        return true;
-                    }
+            if (branch.matchType(TYPE_CONDITIONAL_BRANCH|GROUP_CONDITION) && branch.getPredecessors().size() == 1) {
+                // Aggregate conditional branches
+                if (branch.getBranch() == next) {
+                    updateConditionalBranches(basicBlock, createLeftCondition(basicBlock), TYPE_CONDITION_AND, branch);
+                    return true;
+                }
+                if (branch.getNext() == next) {
+                    updateConditionalBranches(basicBlock, createLeftInverseCondition(basicBlock), TYPE_CONDITION_OR, branch);
+                    return true;
                 }
             }
         }
@@ -778,6 +767,15 @@ public abstract class ControlFlowGraphReducer {
         return change;
     }
 
+
+    private static boolean canAggregateConditionalBranches(BasicBlock basicBlock, BasicBlock operand, BasicBlock sharedTarget) {
+        int lineGap = operand.getFirstLineNumber() - basicBlock.getLastLineNumber();
+
+        // For widely separated lines, require consecutive bytecode. Removing an explicit
+        // goto (e.g. a continue) can make two separate if statements share a target too.
+        return lineGap <= 1 || (operand.getPredecessors().size() == 1 && operand.getNext() == sharedTarget
+                && (lineGap <= 2 || basicBlock.getToOffset() == operand.getFromOffset()));
+    }
 
     private boolean checkNoIINC(BasicBlock basicBlock, BasicBlock next) {
         if (doPreReduce()) {

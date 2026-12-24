@@ -1000,13 +1000,7 @@ public class StatementMaker {
 
             // The operands which precede the switch, such as the stream of a print, stay on the stack
             if (stack.size() == entryStack.size() + 1) {
-                ruleResult = stack.pop();
-                if (!subStatements.isEmpty() && isBreak(subStatements.getLast())) {
-                    subStatements.removeLast();
-                }
-                if (ruleResult.isNewArray()) {
-                    ruleResult = NewArrayMaker.make(subStatements, ruleResult);
-                }
+                ruleResult = popSwitchRuleResult(subStatements);
             } else if (stack.size() != entryStack.size()) {
                 parsedGroups.add(new ParsedRuleGroup(first.isDefaultCase(), i, j, subStatements, null, patternVariable));
                 return false;
@@ -1030,6 +1024,14 @@ public class StatementMaker {
         stack.copy(entryStack);
         stack.push(SwitchStatementMaker.makeSwitchEnum(bodyDeclaration, switchExpression, typeMaker));
         return true;
+    }
+
+    private Expression popSwitchRuleResult(Statements subStatements) {
+        Expression ruleResult = stack.pop();
+        if (!subStatements.isEmpty() && isBreak(subStatements.getLast())) {
+            subStatements.removeLast();
+        }
+        return ruleResult.isNewArray() ? NewArrayMaker.make(subStatements, ruleResult) : ruleResult;
     }
 
     private void makeSwitchBlocks(WatchDog watchdog, List<BasicBlock.SwitchCase> switchCases, SwitchStatement switchStatement,

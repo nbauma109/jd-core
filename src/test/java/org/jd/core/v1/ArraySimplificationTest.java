@@ -1,0 +1,149 @@
+/*
+ * Copyright (c) 2026 Nicolas Baumann (@nbauma109).
+ * This project is distributed under the GPLv3 license.
+ * This is a copyleft license that gives the user the right to use,
+ * copy and modify the code freely for non-commercial purposes.
+ */
+
+package org.jd.core.v1;
+
+import org.jd.core.v1.compiler.CompilerUtil;
+import org.jd.core.v1.compiler.InMemoryClassLoader;
+import org.jd.core.v1.compiler.InMemoryJavaSourceFileObject;
+import org.jd.core.v1.printer.NoLineNumberPrinter;
+import org.junit.Test;
+
+import java.util.List;
+
+/**
+ * Verifies that array initializers are simplified at static/instance field declarations
+ * and that varargs constructor invocations expand trailing initialized/empty arrays when safe.
+ */
+public class ArraySimplificationTest extends AbstractJdTest {
+
+    private String roundTripSame(String name, String source) throws Exception {
+        String printed = null;
+
+        for (String compiler : new String[] {"javac", "ecj", "ecj-build"}) {
+            InMemoryClassLoader original = new InMemoryClassLoader();
+            InMemoryJavaSourceFileObject file = new InMemoryJavaSourceFileObject(name, source);
+            List<String> errors = switch (compiler) {
+                case "javac" -> CompilerUtil.compileWithJavac("17", original, file);
+                case "ecj" -> CompilerUtil.compileWithEclipse("17", original, file);
+                default -> CompilerUtil.compileWithEclipseDiscardingUnusedValues("17", original, file);
+            };
+
+            assertEquals(compiler + " compile original", List.of(), errors);
+
+            printed = decompileSuccess(original, new NoLineNumberPrinter(), name);
+            assertFalse(compiler + "\n" + printed, printed.contains("Decompilation failed"));
+
+            InMemoryClassLoader rebuilt = new InMemoryClassLoader();
+            assertTrue(compiler + "\n" + printed, CompilerUtil.compile("17", rebuilt, new InMemoryJavaSourceFileObject(name, printed)));
+
+            Object expected = original.findClassByInternalName(name).getMethod("run").invoke(null);
+            Object actual = rebuilt.findClassByInternalName(name).getMethod("run").invoke(null);
+            assertEquals(compiler + "\n" + printed, expected, actual);
+        }
+        return printed;
+    }
+
+    @Test
+    public void testFieldArrayDeclarationsAndNonArrayNegativeCase() throws Exception {
+        String source = """
+                import java.util.Arrays;
+
+                public class FieldArrays {
+                    public static final String[] STATIC_STRINGS = {"a", "b"};
+                    public static final int[] STATIC_INTS = {1, 2, 3};
+                    public static final Object AS_OBJECT = new String[] {"kept"};
+
+                    public final String[] instanceStrings = {"x", "y"};
+                    public final int[] instanceInts = {4, 5};
+
+                    public static Object run() {
+                        FieldArrays f = new FieldArrays();
+                        return Arrays.toString(STATIC_STRINGS)
+                                + "|" + Arrays.toString(STATIC_INTS)
+                                + "|" + Arrays.toString((String[]) AS_OBJECT)
+                                + "|" + Arrays.toString(f.instanceStrings)
+                                + "|" + Arrays.toString(f.instanceInts);
+                    }
+                }
+                """;
+        String printed = roundTripSame("FieldArrays", source);
+        assertTrue(printed, printed.contains("STATIC_STRINGS = { \"a\", \"b\" }"));
+        assertTrue(printed, printed.contains("STATIC_INTS = { 1, 2, 3 }"));
+        assertTrue(printed, printed.contains("AS_OBJECT = new String[] { \"kept\" }"));
+        assertTrue(printed, printed.contains("instanceStrings = { \"x\", \"y\" }"));
+        assertTrue(printed, printed.contains("instanceInts = { 4, 5 }"));
+    }
+
+    @Test
+    public void testConstructorVarArgsExpansionAndBoundaryCases() throws Exception {
+        String source = """
+                import java.util.Arrays;
+
+                public class ConstructorVarArgs {
+                    static class Holder {
+                        final String label;
+                        Holder(String... items) {
+                            this.label = "var:" + Arrays.toString(items);
+                        }
+                    }
+
+                    static class PrefixedHolder {
+                        final String label;
+                        PrefixedHolder(int id, String... items) {
+                            this.label = id + ":" + Arrays.toString(items);
+                        }
+                    }
+
+                    static class ObjectHolder {
+                        final int length;
+                        final Object first;
+                        ObjectHolder(Object... items) {
+                            this.length = items == null ? -1 : items.length;
+                            this.first = (items == null || items.length == 0) ? "none" : items[0];
+                        }
+                    }
+
+                    static class OverloadedHolder {
+                        final String label;
+                        OverloadedHolder(String single) {
+                            this.label = "single:" + single;
+                        }
+                        OverloadedHolder(String... items) {
+                            this.label = "var:" + Arrays.toString(items);
+                        }
+                    }
+
+                    public static Object run() {
+                        Holder hMany = new Holder("h1", "h2");
+                        Holder hOne = new Holder("only");
+                        Holder hEmpty = new Holder();
+                        PrefixedHolder pMany = new PrefixedHolder(7, "a", "b");
+                        PrefixedHolder pEmpty = new PrefixedHolder(8);
+                        ObjectHolder oNull = new ObjectHolder(new Object[] {null});
+                        ObjectHolder oArr = new ObjectHolder(new Object[] {new String[] {"nested"}});
+                        OverloadedHolder ov = new OverloadedHolder(new String[] {"v"});
+                        return hMany.label + "|" + hOne.label + "|" + hEmpty.label
+                                + "|" + pMany.label + "|" + pEmpty.label
+                                + "|" + oNull.length + ":" + oNull.first
+                                + "|" + oArr.length
+                                + "|" + ov.label;
+                    }
+                }
+                """;
+        String printed = roundTripSame("ConstructorVarArgs", source);
+        assertTrue(printed, printed.contains("new Holder(\"h1\", \"h2\")"));
+        assertTrue(printed, printed.contains("new Holder(\"only\")"));
+        assertTrue(printed, printed.contains("new Holder()"));
+        assertTrue(printed, printed.contains("new PrefixedHolder(7, \"a\", \"b\")"));
+        assertTrue(printed, printed.contains("new PrefixedHolder(8)"));
+        assertTrue(printed, printed.contains("new ObjectHolder(new Object[] { null })")
+                || printed.contains("new ObjectHolder(new Object[1])"));
+        assertTrue(printed, printed.contains("new ObjectHolder(new String[] { \"nested\" })"));
+        assertTrue(printed, printed.contains("new OverloadedHolder(new String[] { \"v\" })"));
+    }
+}

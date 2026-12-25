@@ -1470,6 +1470,59 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
         expression.setParameters(updateParameters(Collections.emptyMap(), typeBounds, parameterTypes, null,
                 parameters, new CastFlags(forceCast, unique, rawCast)));
         visitingWitnessedInvocation = oldVisitingWitnessedInvocation;
+        expandNewExpressionVarArgs(expression, parameterTypes);
+    }
+
+    private void expandNewExpressionVarArgs(ClassFileNewExpression expression, BaseType parameterTypes) {
+        BaseExpression parameters = expression.getParameters();
+        if (!expression.isVarArgs() || Utils.isEmpty(parameters) || parameterTypes == null || parameters.size() != parameterTypes.size()) {
+            return;
+        }
+        Type lastParameterType = parameterTypes.getLast();
+        Expression lastArgument = parameters.getLast();
+        if (lastParameterType.getDimension() == 0) {
+            return;
+        }
+        String internalName = expression.getObjectType().getInternalName();
+        if (lastArgument instanceof NewArray array && array.isEmptyNewArray() && lastParameterType.equals(array.getType())) {
+            if (!hasOverloadWithoutTheLastParameterType(internalName, StringConstants.INSTANCE_CONSTRUCTOR, expression.getDescriptor())) {
+                Expressions leading = new Expressions();
+                if (parameters.isList()) {
+                    leading.addAll(parameters.getList().subList(0, parameters.size() - 1));
+                }
+                expression.setParameters(toBaseExpression(leading));
+            }
+        } else if (lastArgument instanceof NewInitializedArray array && lastParameterType.equals(array.getType())) {
+            ArrayVariableInitializer elements = array.getArrayInitializer();
+            if (isAmbiguousSingleVarArgElement(elements, lastParameterType)) {
+                return;
+            }
+            Expressions spelled = spelledArguments(parameters, elements);
+            if (!hasFixedArityOverload(internalName, StringConstants.INSTANCE_CONSTRUCTOR, spelled)) {
+                expression.setParameters(toBaseExpression(spelled));
+            }
+        }
+    }
+
+    private boolean isAmbiguousSingleVarArgElement(ArrayVariableInitializer elements, Type varArgsArrayType) {
+        if (elements.size() != 1) {
+            return false;
+        }
+        Expression single = elements.getFirst().getExpression();
+        if (single == null || single.isNullExpression()) {
+            return true;
+        }
+        Type singleType = single.getType();
+        return singleType.getDimension() > 0 && varArgsArrayType.isObjectType() && singleType.isObjectType()
+                && typeMaker.isRawTypeAssignable((ObjectType) varArgsArrayType, (ObjectType) singleType);
+    }
+
+    private static BaseExpression toBaseExpression(Expressions expressions) {
+        return switch (expressions.size()) {
+            case 0 -> null;
+            case 1 -> expressions.getFirst();
+            default -> expressions;
+        };
     }
 
     /**

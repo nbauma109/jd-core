@@ -15,7 +15,9 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
+import org.apache.bcel.Const;
 import org.apache.bcel.classfile.Attribute;
 import org.apache.bcel.classfile.BootstrapMethod;
 import org.apache.bcel.classfile.BootstrapMethods;
@@ -29,6 +31,7 @@ import org.apache.bcel.classfile.ConstantPool;
 import org.apache.bcel.classfile.ConstantUtf8;
 import org.apache.bcel.classfile.Field;
 import org.apache.bcel.classfile.Method;
+import org.apache.bcel.classfile.RecordComponentInfo;
 import org.apache.bcel.classfile.Utility;
 import org.apache.bcel.generic.ALOAD;
 import org.apache.bcel.generic.ConstantPoolGen;
@@ -60,7 +63,11 @@ public final class RecordHelper {
      * Entry points
      * ============================================================ */
 
-    public static Method[] removeImplicitDefaultRecordMethods(ClassFile ownerClass) {
+    /**
+     * @param compactConstructors receives the canonical constructor if the fields are assigned by the code which the compiler appends
+     *     to a compact constructor: it is stripped of these assignments. Any other constructor keeps its parameter list.
+     */
+    public static Method[] removeImplicitDefaultRecordMethods(ClassFile ownerClass, Set<Method> compactConstructors) {
         if (ownerClass == null) {
             return new Method[0];
         }
@@ -83,7 +90,8 @@ public final class RecordHelper {
         stripImplicitRecordConstructorTailAssignments(
                 recordMethods,
                 ownerClass,
-                constantPoolGen
+                constantPoolGen,
+                compactConstructors
         );
 
         return recordMethods.toArray(Method[]::new);
@@ -268,7 +276,8 @@ public final class RecordHelper {
     private static void stripImplicitRecordConstructorTailAssignments(
             List<Method> methods,
             ClassFile ownerClass,
-            ConstantPoolGen constantPoolGen) {
+            ConstantPoolGen constantPoolGen,
+            Set<Method> compactConstructors) {
 
         if (Utils.isEmptyCollection(methods)) {
             return;
@@ -295,7 +304,10 @@ public final class RecordHelper {
                             constantPoolGen,
                             recordFields);
 
-            methods.set(i, updated);
+            if (updated != method) {
+                compactConstructors.add(updated);
+                methods.set(i, updated);
+            }
         }
     }
 
@@ -401,6 +413,14 @@ public final class RecordHelper {
             cursor -= 3;
         }
 
+        // A compact constructor cannot assign a field itself
+        for (int i = 0; i <= cursor; i++) {
+            if (effective.get(i).getInstruction() instanceof PUTFIELD putfield
+                    && assignsRecordField(putfield, ownerClass, constantPoolGen, recordFields)) {
+                return constructor;
+            }
+        }
+
         InstructionHandle firstToDelete =
                 effective.get(cursor + 1);
         InstructionHandle lastToDelete =
@@ -417,10 +437,45 @@ public final class RecordHelper {
         }
 
         methodGen.setInstructionList(editable);
+        if (constructor.getLocalVariableTable() == null) {
+            // MethodGen names the parameters 'arg0', ... : the class file does not
+            methodGen.removeLocalVariables();
+        }
         methodGen.setMaxStack();
         methodGen.setMaxLocals();
 
         return methodGen.getMethod();
+    }
+
+    private static boolean assignsRecordField(
+            PUTFIELD putfield,
+            ClassFile ownerClass,
+            ConstantPoolGen constantPoolGen,
+            List<Field> recordFields) {
+
+        String name = putfield.getFieldName(constantPoolGen);
+
+        return toClassName(ownerClass).equals(putfield.getClassName(constantPoolGen))
+                && recordFields.stream().anyMatch(field -> field.getName().equals(name));
+    }
+
+    /** The names of the record components if the method is the canonical constructor, whose parameters must have these names; else an empty list */
+    public static List<String> canonicalConstructorParameterNames(ClassFile ownerClass, Method method) {
+        if (!ownerClass.isRecord() || !INSTANCE_CONSTRUCTOR.equals(method.getName())) {
+            return Collections.emptyList();
+        }
+
+        ConstantPool constantPool = ownerClass.getConstantPool();
+        org.apache.bcel.classfile.Record recordAttribute = ownerClass.getAttribute(Const.ATTR_RECORD);
+        List<String> names = new ArrayList<>();
+        StringBuilder descriptor = new StringBuilder("(");
+
+        for (RecordComponentInfo component : recordAttribute.getComponents()) {
+            names.add(constantPool.getConstantString(component.getIndex(), Const.CONSTANT_Utf8));
+            descriptor.append(constantPool.getConstantString(component.getDescriptorIndex(), Const.CONSTANT_Utf8));
+        }
+
+        return descriptor.append(")V").toString().equals(method.getSignature()) ? names : Collections.emptyList();
     }
 
     private static boolean canDeleteRange(

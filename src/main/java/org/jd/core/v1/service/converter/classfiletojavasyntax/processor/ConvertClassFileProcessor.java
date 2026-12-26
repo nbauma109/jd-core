@@ -440,6 +440,9 @@ public class ConvertClassFileProcessor {
         BaseAnnotationReference annotationReferences;
         RecordComponentInfo[] recordComponentInfos = recordAttribute.getComponents();
         if (recordComponentInfos != null) {
+            boolean varargsRecord = Stream.of(classFile.getMethods()).anyMatch(method -> (method.getAccessFlags() & Const.ACC_VARARGS) != 0
+                    && !RecordHelper.canonicalConstructorParameterNames(classFile, method).isEmpty());
+
             for (RecordComponentInfo recordComponentInfo : recordComponentInfos) {
                 annotationReferences = convertAnnotationReferences(converter, recordComponentInfo);
                 int index = recordComponentInfo.getIndex();
@@ -454,7 +457,8 @@ public class ConvertClassFileProcessor {
                         .orElse(recordComponentSignature));
                 annotationReferences = converter.withMarkers(annotationReferences,
                         TypeAnnotationReader.of(recordComponentInfo.getAttributes()).getDeclarationAnnotations(), recordComponentType);
-                recordComponents.add(new RecordComponent(annotationReferences, recordComponentType, recordComponentName));
+                boolean varargs = varargsRecord && recordComponents.size() == recordComponentInfos.length - 1;
+                recordComponents.add(new RecordComponent(annotationReferences, recordComponentType, varargs, recordComponentName));
             }
         }
         return recordComponents;
@@ -462,8 +466,9 @@ public class ConvertClassFileProcessor {
 
     protected List<ClassFileConstructorOrMethodDeclaration> convertMethods(TypeMaker parser, AnnotationConverter converter, ClassFileBodyDeclaration bodyDeclaration, ClassFile classFile) {
         Method[] methods = classFile.getMethods();
+        Set<Method> compactConstructors = new HashSet<>();
         if (classFile.isRecord()) {
-            methods = RecordHelper.removeImplicitDefaultRecordMethods(classFile);
+            methods = RecordHelper.removeImplicitDefaultRecordMethods(classFile, compactConstructors);
         }
         DefaultList<ClassFileConstructorOrMethodDeclaration> list = new DefaultList<>(methods.length);
         String name;
@@ -512,7 +517,7 @@ public class ConvertClassFileProcessor {
             }
 
             if (StringConstants.INSTANCE_CONSTRUCTOR.equals(name)) {
-                if (classFile.isRecord()) {
+                if (compactConstructors.contains(method)) {
                     list.add(new ClassFileRecordConstructorDeclaration(
                             bodyDeclaration, classFile, method, annotationReferences, withBoundAnnotations(converter, methodTypes.getTypeParameters(), method),
                             methodTypes.getParameterTypes(), methodTypes.getExceptionTypes(), bindings, typeBounds, firstLineNumber));

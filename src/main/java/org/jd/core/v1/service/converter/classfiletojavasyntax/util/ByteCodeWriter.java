@@ -27,16 +27,8 @@ import org.apache.bcel.classfile.LocalVariable;
 import org.apache.bcel.classfile.LocalVariableTable;
 import org.apache.bcel.classfile.LocalVariableTypeTable;
 import org.apache.bcel.classfile.Method;
-import org.jd.core.v1.model.javasyntax.expression.BooleanExpression;
-import org.jd.core.v1.model.javasyntax.expression.StringConstantExpression;
-import org.jd.core.v1.model.javasyntax.statement.AssertStatement;
-import org.jd.core.v1.model.javasyntax.statement.Statement;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map.Entry;
 import java.util.Optional;
-import java.util.TreeMap;
 import java.util.stream.Stream;
 
 import static org.apache.bcel.Const.ALOAD;
@@ -186,8 +178,6 @@ import static org.apache.bcel.Const.WIDE;
  //   66    70    73    java/io/IOException
  */
 public class ByteCodeWriter {
-
-    public static final String DECOMPILATION_FAILED_AT_LINE = "Decompilation failed at line #";
 
     public static final String ILLEGAL_OPCODE = "<illegal opcode>";
 
@@ -464,36 +454,6 @@ public class ByteCodeWriter {
                 sb.append(lineNumber.getStartPC()).append('\n');
             }
         }
-    }
-
-    public static List<Statement> getLineNumberTableAsStatements(Method method) {
-
-        List<Statement> comments = new ArrayList<>();
-
-        Code attributeCode = method.getCode();
-
-        if (attributeCode == null) {
-            return null;
-        }
-
-        TreeMap<Integer, List<Integer>> lineNumberToOffsets = new TreeMap<>();
-
-        LineNumberTable lineNumberTable = attributeCode.getLineNumberTable();
-
-        if (lineNumberTable != null) {
-
-            for (LineNumber lineNumber : lineNumberTable.getLineNumberTable()) {
-                lineNumberToOffsets.computeIfAbsent(lineNumber.getLineNumber(), k -> new ArrayList<>()).add(lineNumber.getStartPC());
-            }
-            for (Entry<Integer, List<Integer>> entry : lineNumberToOffsets.entrySet()) {
-                int lineNumber = entry.getKey();
-                List<Integer> offsets = entry.getValue();
-                BooleanExpression condition = new BooleanExpression(entry.getKey(), false);
-                StringConstantExpression message = new StringConstantExpression(lineNumber, DECOMPILATION_FAILED_AT_LINE + lineNumber + " -> offsets " + offsets);
-                comments.add(new AssertStatement(condition, message));
-            }
-        }
-        return comments;
     }
 
     protected void writeLocalVariableTable(String linePrefix, StringBuilder sb, Code attributeCode) {

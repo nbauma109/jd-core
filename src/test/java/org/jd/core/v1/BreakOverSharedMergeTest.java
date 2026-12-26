@@ -37,7 +37,7 @@ public class BreakOverSharedMergeTest extends AbstractJdTest {
             assertEquals(List.of(), errors);
 
             printed = decompileSuccess(original, new NoLineNumberPrinter(), name);
-            assertFalse(compiler + "\n" + printed, printed.contains("Decompilation failed"));
+            assertFalse(compiler + "\n" + printed, printed.contains("// Byte code:"));
 
             InMemoryClassLoader rebuilt = new InMemoryClassLoader();
 

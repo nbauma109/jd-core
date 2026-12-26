@@ -68,7 +68,7 @@ public final class RoundTrip {
         }
         String second = printer.toString();
 
-        if (second.contains("// Byte code:") || second.contains("Decompilation failed at line #")) {
+        if (second.contains("// Byte code:")) {
             return failure(internalName, second, "decompilation: a method is not decompiled");
         }
         List<String> errors = CompilerUtil.compileWithEclipse(version, new InMemoryClassLoader(), new InMemoryJavaSourceFileObject(internalName, second));

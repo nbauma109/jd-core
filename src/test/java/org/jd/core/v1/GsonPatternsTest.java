@@ -28,7 +28,7 @@ public class GsonPatternsTest extends AbstractJdTest {
         assertEquals(-1, source.indexOf("null."));
         // No control flow which could not be structured, nor any which was wrongly rebuilt
         assertEquals(-1, source.indexOf("throw null"));
-        assertEquals(-1, source.indexOf("Decompilation failed"));
+        assertEquals(-1, source.indexOf("// Byte code:"));
         // The catch of the try which returns is kept in the synchronized block
         assertTrue(source.contains("catch (IOException e)"));
         // The compound assignment of the second argument is evaluated after the first
@@ -47,7 +47,7 @@ public class GsonPatternsTest extends AbstractJdTest {
         String internalClassName = GsonFunctionalPatterns.class.getName().replace('.', '/');
         String source = decompileSuccess(new ClassPathLoader(), new PlainTextPrinter(), internalClassName);
 
-        assertEquals(-1, source.indexOf("Decompilation failed"));
+        assertEquals(-1, source.indexOf("// Byte code:"));
         assertTrue(CompilerUtil.compile("17", new InMemoryJavaSourceFileObject(internalClassName, source)));
     }
 
@@ -56,7 +56,7 @@ public class GsonPatternsTest extends AbstractJdTest {
         String internalClassName = GsonWidePatterns.class.getName().replace('.', '/');
         String source = decompileSuccess(new ClassPathLoader(), new PlainTextPrinter(), internalClassName);
 
-        assertEquals(-1, source.indexOf("Decompilation failed"));
+        assertEquals(-1, source.indexOf("// Byte code:"));
         assertEquals(-1, source.indexOf("throw null"));
         assertTrue(source.contains("catch (IOException e)"));
         assertTrue(java.util.regex.Pattern.compile("parse\\(text, (\\w+), \\1 \\+= 4\\)").matcher(source).find());

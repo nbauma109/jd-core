@@ -37,7 +37,7 @@ public class MultilineDisjunctionTryCatchTest extends AbstractJdTest {
             assertEquals(compiler + " compile original", List.of(), errors);
 
             printed = decompileSuccess(original, new NoLineNumberPrinter(), name);
-            assertFalse(compiler + "\n" + printed, printed.contains("Decompilation failed"));
+            assertFalse(compiler + "\n" + printed, printed.contains("// Byte code:"));
             assertFalse(compiler + "\n" + printed, printed.contains("throw null"));
 
             InMemoryClassLoader rebuilt = new InMemoryClassLoader();

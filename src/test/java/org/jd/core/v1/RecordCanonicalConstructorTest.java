@@ -153,4 +153,45 @@ public class RecordCanonicalConstructorTest extends AbstractJdTest {
                 }
                 """, "this(");
     }
+
+    @Test
+    public void testCompactConstructorWhichAssignsTheFieldOfAnotherObject() throws Exception {
+        assertRoundTrip("Store", """
+                public record Store(int value) {
+                    static class Box {
+                        int content;
+                    }
+
+                    static final Box BOX = new Box();
+
+                    public Store {
+                        BOX.content = value;
+                    }
+
+                    public static Object run() {
+                        return new Store(5).value() + BOX.content;
+                    }
+                }
+                """, "public Store {");
+    }
+
+    @Test
+    public void testVarargsMethodDoesNotMakeTheComponentVarargs() throws Exception {
+        assertRoundTrip("Total", """
+                public record Total(int[] values) {
+                    static int sum(int... numbers) {
+                        int sum = 0;
+                        for (int number : numbers) {
+                            sum += number;
+                        }
+                        return sum;
+                    }
+
+                    public static Object run() {
+                        Total total = new Total(new int[] {1, 2});
+                        return sum(total.values());
+                    }
+                }
+                """, "record Total(int[] values)");
+    }
 }

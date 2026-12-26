@@ -413,10 +413,10 @@ public final class RecordHelper {
             cursor -= 3;
         }
 
-        // A compact constructor cannot assign a field itself
+        // A compact constructor cannot assign a field itself: the only instance fields of a record are those of its components
         for (int i = 0; i <= cursor; i++) {
             if (effective.get(i).getInstruction() instanceof PUTFIELD putfield
-                    && assignsRecordField(putfield, ownerClass, constantPoolGen, recordFields)) {
+                    && toClassName(ownerClass).equals(putfield.getClassName(constantPoolGen))) {
                 return constructor;
             }
         }
@@ -445,18 +445,6 @@ public final class RecordHelper {
         methodGen.setMaxLocals();
 
         return methodGen.getMethod();
-    }
-
-    private static boolean assignsRecordField(
-            PUTFIELD putfield,
-            ClassFile ownerClass,
-            ConstantPoolGen constantPoolGen,
-            List<Field> recordFields) {
-
-        String name = putfield.getFieldName(constantPoolGen);
-
-        return toClassName(ownerClass).equals(putfield.getClassName(constantPoolGen))
-                && recordFields.stream().anyMatch(field -> field.getName().equals(name));
     }
 
     /** The names of the record components if the method is the canonical constructor, whose parameters must have these names; else an empty list */

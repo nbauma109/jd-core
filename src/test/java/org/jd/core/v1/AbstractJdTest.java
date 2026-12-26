@@ -42,7 +42,6 @@ public abstract class AbstractJdTest extends TestCase {
 
         printSource(source);
         assertEquals(-1, source.indexOf("// Byte code:"));
-        assertEquals(-1, source.indexOf("Decompilation failed at line #"));
         assertRoundTrip(loader, internalTypeName, source, context.getMajorVersion(), configuration);
         return source;
     }

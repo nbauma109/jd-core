@@ -147,7 +147,11 @@ public class LocalVariableMaker {
             int lastParameterIndex = parameterTypes.size() - 1;
             boolean varargs = (method.getAccessFlags() & Const.ACC_VARARGS) != 0;
 
-            initLocalVariablesFromParameterTypes(classFile, parameterTypes, varargs, firstVariableIndex, lastParameterIndex);
+            // The outer instance of an inner class and the name and the ordinal of an enum, which the descriptor starts with, are not
+            // parameters of the declaration: neither the type annotations nor the names count them
+            int syntheticParameters = constructor && method.getArgumentTypes().length == parameterTypes.size() ? countSyntheticParameters(classFile, method) : 0;
+
+            initLocalVariablesFromParameterTypes(classFile, parameterTypes, varargs, firstVariableIndex, lastParameterIndex, syntheticParameters);
 
             if (comd instanceof ClassFileMethodDeclaration cfmd && cfmd.getCapturedParameterTypes() != null) {
                 applyCapturedParameterTypes(parameterTypes, firstVariableIndex, cfmd.getCapturedParameterTypes(), method.getLocalVariableTable() == null);
@@ -162,9 +166,6 @@ public class LocalVariableMaker {
             RuntimeInvisibleParameterAnnotations ripa = (RuntimeInvisibleParameterAnnotations) Stream.of(method.getAttributes()).filter(RuntimeInvisibleParameterAnnotations.class::isInstance).findAny().orElse(null);
 
             TypeAnnotationReader typeAnnotations = TypeAnnotationReader.of(method);
-            // The type annotations are numbered by the parameters of the declaration: the outer instance of an inner class and the name and the ordinal
-            // of an enum, which the descriptor starts with, are not counted
-            int syntheticParameters = constructor && method.getArgumentTypes().length == parameterTypes.size() ? countSyntheticParameters(classFile, method) : 0;
 
             if (rvpa == null && ripa == null && !typeAnnotations.hasParameterAnnotations()) {
                 AbstractLocalVariable lv;
@@ -374,11 +375,12 @@ public class LocalVariableMaker {
         return type instanceof ObjectType objectType && objectType.getDimension() > 0 && objectType.getTypeArguments() != null;
     }
 
-    protected void initLocalVariablesFromParameterTypes(ClassFile classFile, BaseType parameterTypes, boolean varargs, int firstVariableIndex, int lastParameterIndex) {
+    protected void initLocalVariablesFromParameterTypes(ClassFile classFile, BaseType parameterTypes, boolean varargs, int firstVariableIndex, int lastParameterIndex, int syntheticParameters) {
         Map<Type, Boolean> typeMap = new HashMap<>();
         DefaultList<Type> t = parameterTypes.getList();
 
-        for (int parameterIndex=0; parameterIndex<=lastParameterIndex; parameterIndex++) {
+        // a name is numbered when the declaration has several parameters of the type
+        for (int parameterIndex=syntheticParameters; parameterIndex<=lastParameterIndex; parameterIndex++) {
             Type type = t.get(parameterIndex);
             typeMap.put(type, Boolean.valueOf(typeMap.containsKey(type)));
         }

@@ -46,7 +46,10 @@ public class GenerateParameterSuffixNameVisitor extends AbstractNopTypeArgumentV
 
     @Override
     public void visit(ObjectType type) {
-        suffix = type.getName();
+        // the type of an array of a primitive type may be an object type, named after the keyword
+        String name = type.getName();
+        boolean isPrimitiveArray = type.getDimension() > 0 && type.getDescriptor().length() == type.getDimension() + 1;
+        suffix = isPrimitiveArray ? Character.toUpperCase(name.charAt(0)) + name.substring(1) : name;
     }
 
     @Override

@@ -1518,7 +1518,7 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
                 StringConstants.INSTANCE_CONSTRUCTOR.equals(method.getName())
                         && (method.getAccessFlags() & Const.ACC_VARARGS) != 0
                         && !method.getSignature().equals(descriptor)
-                        && takesVarArgs(method.getArgumentTypes(), spelled));
+                        && (takes(method.getArgumentTypes(), spelled) || takesVarArgs(method.getArgumentTypes(), spelled)));
     }
 
     private boolean takesVarArgs(org.apache.bcel.generic.Type[] parameterTypes, List<Expression> arguments) {

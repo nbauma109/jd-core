@@ -60,6 +60,7 @@ public class ArraySimplificationTest extends AbstractJdTest {
 
                     public final String[] instanceStrings = {"x", "y"};
                     public final int[] instanceInts = {4, 5};
+                    public final Object instanceAsObject = new String[] {"instKept"};
 
                     public static Object run() {
                         FieldArrays f = new FieldArrays();
@@ -67,7 +68,8 @@ public class ArraySimplificationTest extends AbstractJdTest {
                                 + "|" + Arrays.toString(STATIC_INTS)
                                 + "|" + Arrays.toString((String[]) AS_OBJECT)
                                 + "|" + Arrays.toString(f.instanceStrings)
-                                + "|" + Arrays.toString(f.instanceInts);
+                                + "|" + Arrays.toString(f.instanceInts)
+                                + "|" + Arrays.toString((String[]) f.instanceAsObject);
                     }
                 }
                 """;
@@ -77,6 +79,7 @@ public class ArraySimplificationTest extends AbstractJdTest {
         assertTrue(printed, printed.contains("AS_OBJECT = new String[] { \"kept\" }"));
         assertTrue(printed, printed.contains("instanceStrings = { \"x\", \"y\" }"));
         assertTrue(printed, printed.contains("instanceInts = { 4, 5 }"));
+        assertTrue(printed, printed.contains("instanceAsObject = new String[] { \"instKept\" }"));
     }
 
     @Test
@@ -118,20 +121,36 @@ public class ArraySimplificationTest extends AbstractJdTest {
                         }
                     }
 
+                    static class OverloadedEmptyHolder {
+                        final String label;
+                        OverloadedEmptyHolder() {
+                            this.label = "noarg";
+                        }
+                        OverloadedEmptyHolder(String... items) {
+                            this.label = "var:" + Arrays.toString(items);
+                        }
+                    }
+
                     public static Object run() {
                         Holder hMany = new Holder("h1", "h2");
                         Holder hOne = new Holder("only");
                         Holder hEmpty = new Holder();
+                        String[] existing = {"e1", "e2"};
+                        Holder hExisting = new Holder(existing);
                         PrefixedHolder pMany = new PrefixedHolder(7, "a", "b");
                         PrefixedHolder pEmpty = new PrefixedHolder(8);
                         ObjectHolder oNull = new ObjectHolder(new Object[] {null});
                         ObjectHolder oArr = new ObjectHolder(new Object[] {new String[] {"nested"}});
+                        ObjectHolder oPrimArr = new ObjectHolder(new Object[] {new int[] {1, 2}});
+                        ObjectHolder oSingle = new ObjectHolder(new Object[] {"plain"});
                         OverloadedHolder ov = new OverloadedHolder(new String[] {"v"});
+                        OverloadedEmptyHolder ovEmpty = new OverloadedEmptyHolder(new String[0]);
                         return hMany.label + "|" + hOne.label + "|" + hEmpty.label
+                                + "|" + hExisting.label
                                 + "|" + pMany.label + "|" + pEmpty.label
                                 + "|" + oNull.length + ":" + oNull.first
-                                + "|" + oArr.length
-                                + "|" + ov.label;
+                                + "|" + oArr.length + "|" + oPrimArr.length + "|" + oSingle.length
+                                + "|" + ov.label + "|" + ovEmpty.label;
                     }
                 }
                 """;
@@ -139,11 +158,13 @@ public class ArraySimplificationTest extends AbstractJdTest {
         assertTrue(printed, printed.contains("new Holder(\"h1\", \"h2\")"));
         assertTrue(printed, printed.contains("new Holder(\"only\")"));
         assertTrue(printed, printed.contains("new Holder()"));
+        assertTrue(printed, printed.contains("new Holder(existing)"));
         assertTrue(printed, printed.contains("new PrefixedHolder(7, \"a\", \"b\")"));
         assertTrue(printed, printed.contains("new PrefixedHolder(8)"));
         assertTrue(printed, printed.contains("new ObjectHolder(new Object[] { null })")
                 || printed.contains("new ObjectHolder(new Object[1])"));
         assertTrue(printed, printed.contains("new ObjectHolder(new Object[] { new String[] { \"nested\" } })"));
         assertTrue(printed, printed.contains("new OverloadedHolder(new String[] { \"v\" })"));
+        assertTrue(printed, printed.contains("new OverloadedEmptyHolder(new String[0])"));
     }
 }

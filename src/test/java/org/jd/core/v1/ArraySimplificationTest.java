@@ -10,9 +10,21 @@ package org.jd.core.v1;
 import org.jd.core.v1.compiler.CompilerUtil;
 import org.jd.core.v1.compiler.InMemoryClassLoader;
 import org.jd.core.v1.compiler.InMemoryJavaSourceFileObject;
+import org.jd.core.v1.loader.ClassPathLoader;
+import org.jd.core.v1.model.javasyntax.declaration.ArrayVariableInitializer;
+import org.jd.core.v1.model.javasyntax.declaration.ExpressionVariableInitializer;
+import org.jd.core.v1.model.javasyntax.expression.Expression;
+import org.jd.core.v1.model.javasyntax.expression.NullExpression;
+import org.jd.core.v1.model.javasyntax.type.ObjectType;
+import org.jd.core.v1.model.javasyntax.type.PrimitiveType;
+import org.jd.core.v1.model.javasyntax.type.Type;
 import org.jd.core.v1.printer.NoLineNumberPrinter;
+import org.jd.core.v1.service.converter.classfiletojavasyntax.model.javasyntax.expression.ClassFileNewExpression;
+import org.jd.core.v1.service.converter.classfiletojavasyntax.util.TypeMaker;
+import org.jd.core.v1.service.converter.classfiletojavasyntax.visitor.AddCastExpressionVisitor;
 import org.junit.Test;
 
+import java.lang.reflect.Method;
 import java.util.List;
 
 /**
@@ -243,5 +255,41 @@ public class ArraySimplificationTest extends AbstractJdTest {
         assertTrue(printed, printed.contains("new CompetingPrefixedVarArgs(3, new Object[] { \"a\", \"b\" })"));
         assertTrue(printed, printed.contains("new CloneableHolder(new Cloneable[] {"));
         assertTrue(printed, printed.contains("new SerializableHolder(new Serializable[] {"));
+    }
+
+    @Test
+    public void testVarArgsDefensiveGuards() throws Exception {
+        TypeMaker typeMaker = new TypeMaker(new ClassPathLoader());
+        AddCastExpressionVisitor visitor = new AddCastExpressionVisitor(typeMaker);
+
+        Method keep = AddCastExpressionVisitor.class.getDeclaredMethod(
+                "keepNewExpressionVarArgsArray", ClassFileNewExpression.class, org.jd.core.v1.model.javasyntax.type.BaseType.class);
+        keep.setAccessible(true);
+        ClassFileNewExpression ne = new ClassFileNewExpression(1, ObjectType.TYPE_OBJECT, true, false);
+        ne.set(null, PrimitiveType.TYPE_INT, new NullExpression(1, ObjectType.TYPE_OBJECT));
+        keep.invoke(visitor, ne, PrimitiveType.TYPE_INT);
+        assertTrue(ne.isVarArgs());
+
+        Method hasOther = AddCastExpressionVisitor.class.getDeclaredMethod(
+                "hasOtherVarArgsConstructorOverload", String.class, String.class, List.class);
+        hasOther.setAccessible(true);
+        assertFalse((Boolean) hasOther.invoke(visitor, "nonexistent/MissingClass", "()V", List.of()));
+
+        Method takesVarArgs = AddCastExpressionVisitor.class.getDeclaredMethod(
+                "takesVarArgs", org.apache.bcel.generic.Type[].class, List.class);
+        takesVarArgs.setAccessible(true);
+        assertFalse((Boolean) takesVarArgs.invoke(visitor, new org.apache.bcel.generic.Type[0], List.of()));
+        assertFalse((Boolean) takesVarArgs.invoke(visitor, new org.apache.bcel.generic.Type[] {org.apache.bcel.generic.Type.INT}, List.of()));
+
+        Method isArraySuper = AddCastExpressionVisitor.class.getDeclaredMethod("isArraySuperType", ObjectType.class);
+        isArraySuper.setAccessible(true);
+        assertFalse((Boolean) isArraySuper.invoke(null, ObjectType.TYPE_STRING));
+
+        Method isAmbiguous = AddCastExpressionVisitor.class.getDeclaredMethod(
+                "isAmbiguousSingleVarArgElement", ArrayVariableInitializer.class, Type.class);
+        isAmbiguous.setAccessible(true);
+        ArrayVariableInitializer nullElem = new ArrayVariableInitializer(ObjectType.TYPE_OBJECT);
+        nullElem.add(new ExpressionVariableInitializer((Expression) null));
+        assertTrue((Boolean) isAmbiguous.invoke(visitor, nullElem, ObjectType.TYPE_OBJECT.createType(1)));
     }
 }

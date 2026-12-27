@@ -1506,8 +1506,17 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
             return true;
         }
         Type singleType = single.getType();
-        return singleType.getDimension() > 0 && varArgsArrayType.isObjectType() && singleType.isObjectType()
-                && typeMaker.isRawTypeAssignable((ObjectType) varArgsArrayType, (ObjectType) singleType);
+        Type targetElementType = varArgsArrayType.createType(0);
+        if (singleType.getDimension() == 0 || !targetElementType.isObjectType()) {
+            return false;
+        }
+        if (singleType.getDimension() > varArgsArrayType.getDimension()) {
+            return targetElementType.equals(ObjectType.TYPE_OBJECT);
+        }
+        Type singleElementType = singleType.createType(0);
+        return singleType.getDimension() == varArgsArrayType.getDimension()
+                && singleElementType.isObjectType()
+                && typeMaker.isRawTypeAssignable((ObjectType) targetElementType, (ObjectType) singleElementType);
     }
 
     /**

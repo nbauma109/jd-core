@@ -148,6 +148,7 @@ public class ArraySimplificationTest extends AbstractJdTest {
                         PrefixedHolder pEmpty = new PrefixedHolder(8);
                         ObjectHolder oNull = new ObjectHolder(new Object[] {null});
                         ObjectHolder oArr = new ObjectHolder(new Object[] {new String[] {"nested"}});
+                        ObjectHolder oDeepArr = new ObjectHolder(new Object[] {new int[][] {{1}}});
                         ObjectHolder oPrimArr = new ObjectHolder(new Object[] {new int[] {1, 2}});
                         ObjectHolder oSingle = new ObjectHolder(new Object[] {"plain"});
                         ObjectHolder oEmptyStrArr = new ObjectHolder(new String[0]);
@@ -159,7 +160,9 @@ public class ArraySimplificationTest extends AbstractJdTest {
                                 + "|" + hExisting.label
                                 + "|" + pMany.label + "|" + pEmpty.label
                                 + "|" + oNull.length + ":" + oNull.first
-                                + "|" + oArr.length + "|" + oPrimArr.length + "|" + oSingle.length
+                                + "|" + oArr.length + ":" + oArr.first.getClass().getSimpleName()
+                                + "|" + oDeepArr.length + ":" + oDeepArr.first.getClass().getSimpleName()
+                                + "|" + oPrimArr.length + "|" + oSingle.length
                                 + "|" + oEmptyStrArr.length + "|" + oStrArr.length + "|" + mRow.rows
                                 + "|" + ov.label + "|" + ovEmpty.label;
                     }

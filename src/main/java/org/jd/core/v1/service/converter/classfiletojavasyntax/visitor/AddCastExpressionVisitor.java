@@ -1501,10 +1501,7 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
 
     private boolean hasOtherVarArgsConstructorOverload(String internalName, String descriptor, List<Expression> spelled) {
         JavaClass owner = parseClass(internalName);
-        if (owner == null) {
-            return false;
-        }
-        return Arrays.stream(owner.getMethods()).anyMatch(method ->
+        return owner != null && Arrays.stream(owner.getMethods()).anyMatch(method ->
                 StringConstants.INSTANCE_CONSTRUCTOR.equals(method.getName())
                         && (method.getAccessFlags() & Const.ACC_VARARGS) != 0
                         && !method.getSignature().equals(descriptor)

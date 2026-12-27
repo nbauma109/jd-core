@@ -1486,11 +1486,7 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
         String internalName = expression.getObjectType().getInternalName();
         if (lastArgument instanceof NewArray array && array.isEmptyNewArray() && lastParameterType.equals(array.getType())) {
             if (!hasOverloadWithoutTheLastParameterType(internalName, StringConstants.INSTANCE_CONSTRUCTOR, expression.getDescriptor())) {
-                Expressions leading = new Expressions();
-                if (parameters.isList()) {
-                    leading.addAll(parameters.getList().subList(0, parameters.size() - 1));
-                }
-                expression.setParameters(toBaseExpression(leading));
+                expression.setParameters(withoutLastArgument(parameters));
             }
         } else if (lastArgument instanceof NewInitializedArray array && lastParameterType.equals(array.getType())) {
             ArrayVariableInitializer elements = array.getArrayInitializer();
@@ -1502,6 +1498,14 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
                 expression.setParameters(toBaseExpression(spelled));
             }
         }
+    }
+
+    private static BaseExpression withoutLastArgument(BaseExpression parameters) {
+        Expressions leading = new Expressions();
+        if (parameters.isList()) {
+            leading.addAll(parameters.getList().subList(0, parameters.size() - 1));
+        }
+        return toBaseExpression(leading);
     }
 
     private boolean isAmbiguousSingleVarArgElement(ArrayVariableInitializer elements, Type varArgsArrayType) {

@@ -422,9 +422,6 @@ public class LocalVariableMaker {
             parameterNamePrefix += innerTypeDepth;
         }
 
-        StringBuilder sb = new StringBuilder();
-        GenerateParameterSuffixNameVisitor generateParameterSuffixNameVisitor = new GenerateParameterSuffixNameVisitor();
-
         Type type;
         AbstractLocalVariable lv;
         for (int parameterIndex=0, variableIndex=firstVariableIndex; parameterIndex<=lastParameterIndex; parameterIndex++, variableIndex++) {
@@ -432,37 +429,8 @@ public class LocalVariableMaker {
             lv = localVariableSet.root(variableIndex);
 
             if (lv == null) {
-                sb.setLength(0);
-                sb.append(parameterNamePrefix);
-
-                if (parameterIndex == lastParameterIndex && varargs) {
-                    sb.append("VarArgs");
-//                } else if (type.getDimension() > 1) {
-//                    sb.append("ArrayOfArray");
-                } else {
-                    if (type.getDimension() > 0) {
-                        sb.append("ArrayOf");
-                    }
-                    type.accept(generateParameterSuffixNameVisitor);
-                    sb.append(generateParameterSuffixNameVisitor.getSuffix());
-                }
-
-                int length = sb.length();
-                int counter = 1;
-
-                if (Boolean.TRUE.equals(typeMap.get(type))) {
-                    sb.append(counter);
-                    counter++;
-                }
-
-                String name = sb.toString();
-
-                while (names.contains(name)) {
-                    sb.setLength(length);
-                    sb.append(counter);
-                    counter++;
-                    name = sb.toString();
-                }
+                String name = generateParameterName(parameterNamePrefix, type, parameterIndex == lastParameterIndex && varargs,
+                        Boolean.TRUE.equals(typeMap.get(type)));
 
                 names.add(name);
                 createParameterVisitor.init(variableIndex, name);
@@ -478,6 +446,34 @@ public class LocalVariableMaker {
                 variableIndex++;
             }
         }
+    }
+
+    private String generateParameterName(String prefix, Type type, boolean varargs, boolean numbered) {
+        StringBuilder sb = new StringBuilder(prefix);
+        if (varargs) {
+            sb.append("VarArgs");
+        } else {
+            if (type.getDimension() > 0) {
+                sb.append("ArrayOf");
+            }
+            GenerateParameterSuffixNameVisitor visitor = new GenerateParameterSuffixNameVisitor();
+            type.accept(visitor);
+            sb.append(visitor.getSuffix());
+        }
+
+        int length = sb.length();
+        int counter = 1;
+        if (numbered) {
+            sb.append(counter++);
+        }
+
+        String name = sb.toString();
+        while (names.contains(name)) {
+            sb.setLength(length);
+            sb.append(counter++);
+            name = sb.toString();
+        }
+        return name;
     }
 
     public AbstractLocalVariable getLocalVariable(int index, int offset) {

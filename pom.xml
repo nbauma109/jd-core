@@ -76,6 +76,11 @@
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-source-plugin</artifactId>
         <version>3.5.0</version>
+        <configuration>
+          <archive>
+            <compress>false</compress>
+          </archive>
+        </configuration>
         <executions>
           <execution>
             <id>attach-sources</id>
@@ -92,6 +97,7 @@
         <version>3.5.1</version>
         <configuration>
           <archive>
+            <compress>false</compress>
             <index>true</index>
             <manifest>
               <addClasspath>false</addClasspath>
@@ -135,6 +141,11 @@
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-javadoc-plugin</artifactId>
         <version>3.12.0</version>
+        <configuration>
+          <archive>
+            <compress>false</compress>
+          </archive>
+        </configuration>
         <executions>
           <execution>
             <id>attach-javadocs</id>

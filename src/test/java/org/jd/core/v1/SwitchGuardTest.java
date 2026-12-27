@@ -26,7 +26,7 @@ public class SwitchGuardTest extends AbstractJdTest {
             Loader loader = new ZipLoader(is);
             String source = decompile(loader, new PlainTextPrinter(), "org/jd/core/v1/stub/SwitchGuard", java.util.Collections.emptyMap());
 
-            assertTrue(source.contains("Decompilation failed"));
+            assertTrue(source.contains("// Byte code:"));
             assertTrue(source.contains("case String s:"));
             assertFalse(source.contains("when"));
         }
@@ -39,7 +39,7 @@ public class SwitchGuardTest extends AbstractJdTest {
             Loader loader = new ZipLoader(is);
             String source = decompile(loader, new PlainTextPrinter(), "org/jd/core/v1/stub/SwitchAfterLoop", java.util.Collections.emptyMap());
 
-            assertFalse(source.contains("Decompilation failed"));
+            assertFalse(source.contains("// Byte code:"));
             assertTrue(source.contains("switch (o)"));
             assertTrue(source.contains("case String s:"));
         }
@@ -52,7 +52,7 @@ public class SwitchGuardTest extends AbstractJdTest {
             Loader loader = new ZipLoader(is);
             String source = decompile(loader, new PlainTextPrinter(), "org/jd/core/v1/stub/SwitchInLoop", java.util.Collections.emptyMap());
 
-            assertFalse(source.contains("Decompilation failed"));
+            assertFalse(source.contains("// Byte code:"));
             assertTrue(source.contains("case String s:"));
         }
     }

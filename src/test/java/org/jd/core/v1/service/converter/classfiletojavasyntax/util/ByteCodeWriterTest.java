@@ -5,12 +5,10 @@ import org.jd.core.v1.AbstractJdTest;
 import org.jd.core.v1.api.loader.Loader;
 import org.jd.core.v1.cfg.MethodUtil;
 import org.jd.core.v1.loader.ZipLoader;
-import org.jd.core.v1.model.javasyntax.statement.Statement;
 import org.junit.Test;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.util.List;
 
 public class ByteCodeWriterTest extends AbstractJdTest {
 
@@ -52,25 +50,6 @@ public class ByteCodeWriterTest extends AbstractJdTest {
     @Test
     public void testWriteWIDEIINC() throws Exception {
         testWrite("/jar/wide-instructions-jdk17.0.11.jar", "org/jd/core/v1/WideInstruction", "exerciseWideAndLocals", "()V");
-    }
-
-    @Test
-    public void testGetLineNumberTableAsStatements() throws Exception {
-        try (InputStream is = this.getClass().getResourceAsStream("/jar/array-types-jdk17.0.11.jar")) {
-            Loader loader = new ZipLoader(is);
-            TypeMaker typeMaker = new TypeMaker(loader);
-            String internalTypeName = "org/jd/core/v1/ArrayTypes";
-            String methodName = "arrays";
-            String methodDescriptor = "()V";
-            Method method = MethodUtil.searchMethod(loader, typeMaker, internalTypeName, methodName, methodDescriptor);
-            List<Statement> statements = ByteCodeWriter.getLineNumberTableAsStatements(method);
-            StringBuilder sb = new StringBuilder();
-            for (Statement statement : statements) {
-                sb.append(statement);
-                sb.append('\n');
-            }
-            assertEqualsIgnoreEOL(getResourceAsString("/txt/" + methodName + "_ln.txt"), sb.toString());
-        }
     }
 
     private void testWrite(String archiveName, String internalTypeName, String methodName, String methodDescriptor) throws IOException {

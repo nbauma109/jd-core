@@ -151,6 +151,7 @@ public class LocalVariableMaker {
             // parameters of the declaration: neither the type annotations nor the names count them
             int syntheticParameters = constructor && method.getArgumentTypes().length == parameterTypes.size() ? countSyntheticParameters(classFile, method) : 0;
 
+            initRecordComponentParameters(classFile, method, parameterTypes, firstVariableIndex);
             initLocalVariablesFromParameterTypes(classFile, parameterTypes, varargs, firstVariableIndex, lastParameterIndex, syntheticParameters);
 
             if (comd instanceof ClassFileMethodDeclaration cfmd && cfmd.getCapturedParameterTypes() != null) {
@@ -373,6 +374,28 @@ public class LocalVariableMaker {
 
     private static boolean isParameterizedArray(Type type) {
         return type instanceof ObjectType objectType && objectType.getDimension() > 0 && objectType.getTypeArguments() != null;
+    }
+
+    /** Without debug information, the parameters of the canonical constructor of a record still have the names of the components */
+    private void initRecordComponentParameters(ClassFile classFile, Method method, BaseType parameterTypes, int firstVariableIndex) {
+        List<String> componentNames = RecordHelper.canonicalConstructorParameterNames(classFile, method);
+        int variableIndex = firstVariableIndex;
+
+        for (int parameterIndex = 0; parameterIndex < componentNames.size(); parameterIndex++) {
+            Type type = parameterTypes.getList().get(parameterIndex);
+
+            if (localVariableSet.root(variableIndex) == null) {
+                String name = componentNames.get(parameterIndex);
+                names.add(name);
+                createParameterVisitor.init(variableIndex, name);
+                type.accept(createParameterVisitor);
+                AbstractLocalVariable variable = createParameterVisitor.getLocalVariable();
+                variable.setDeclared(true);
+                localVariableSet.add(variableIndex, variable);
+            }
+
+            variableIndex += PrimitiveType.TYPE_LONG.equals(type) || PrimitiveType.TYPE_DOUBLE.equals(type) ? 2 : 1;
+        }
     }
 
     protected void initLocalVariablesFromParameterTypes(ClassFile classFile, BaseType parameterTypes, boolean varargs, int firstVariableIndex, int lastParameterIndex, int syntheticParameters) {

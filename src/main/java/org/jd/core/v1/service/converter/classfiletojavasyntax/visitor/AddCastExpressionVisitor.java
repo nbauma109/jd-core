@@ -1513,22 +1513,10 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
         if (fixedCount < 0 || arguments.size() < fixedCount) {
             return false;
         }
-        for (int i = 0; i < fixedCount; i++) {
-            if (!isPassable(arguments.get(i), parameterTypes[i].getSignature())) {
-                return false;
-            }
-        }
         String varArgSignature = parameterTypes[fixedCount].getSignature();
-        if (!varArgSignature.startsWith("[")) {
-            return false;
-        }
-        String elementSignature = varArgSignature.substring(1);
-        for (int i = fixedCount; i < arguments.size(); i++) {
-            if (!isPassable(arguments.get(i), elementSignature)) {
-                return false;
-            }
-        }
-        return true;
+        return varArgSignature.startsWith("[")
+                && IntStream.range(0, fixedCount).allMatch(i -> isPassable(arguments.get(i), parameterTypes[i].getSignature()))
+                && IntStream.range(fixedCount, arguments.size()).allMatch(i -> isPassable(arguments.get(i), varArgSignature.substring(1)));
     }
 
     private static boolean isArraySuperType(ObjectType type) {

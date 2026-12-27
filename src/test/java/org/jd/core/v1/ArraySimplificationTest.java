@@ -85,6 +85,7 @@ public class ArraySimplificationTest extends AbstractJdTest {
     @Test
     public void testConstructorVarArgsExpansionAndBoundaryCases() throws Exception {
         String source = """
+                import java.io.Serializable;
                 import java.util.Arrays;
 
                 public class ConstructorVarArgs {
@@ -138,6 +139,47 @@ public class ArraySimplificationTest extends AbstractJdTest {
                         }
                     }
 
+                    static class CompetingVarArgs {
+                        final String label;
+                        CompetingVarArgs(Object... values) {
+                            this.label = "obj:" + Arrays.toString(values);
+                        }
+                        CompetingVarArgs(String... values) {
+                            this.label = "str:" + Arrays.toString(values);
+                        }
+                    }
+
+                    static class CompetingPrefixedVarArgs {
+                        final String label;
+                        CompetingPrefixedVarArgs(int id, Object... values) {
+                            this.label = id + ":obj:" + Arrays.toString(values);
+                        }
+                        CompetingPrefixedVarArgs(int id, String... values) {
+                            this.label = id + ":str:" + Arrays.toString(values);
+                        }
+                        CompetingPrefixedVarArgs(long id, String... values) {
+                            this.label = id + ":lstr:" + Arrays.toString(values);
+                        }
+                    }
+
+                    static class CloneableHolder {
+                        final int length;
+                        final Object first;
+                        CloneableHolder(Cloneable... values) {
+                            this.length = values.length;
+                            this.first = values[0];
+                        }
+                    }
+
+                    static class SerializableHolder {
+                        final int length;
+                        final Object first;
+                        SerializableHolder(Serializable... values) {
+                            this.length = values.length;
+                            this.first = values[0];
+                        }
+                    }
+
                     public static Object run() {
                         Holder hMany = new Holder("h1", "h2");
                         Holder hOne = new Holder("only");
@@ -154,6 +196,11 @@ public class ArraySimplificationTest extends AbstractJdTest {
                         ObjectHolder oEmptyStrArr = new ObjectHolder(new String[0]);
                         ObjectHolder oStrArr = new ObjectHolder(new String[] {"s1", "s2"});
                         MatrixHolder mRow = new MatrixHolder(new Object[][] {new String[] {"m"}});
+                        CompetingVarArgs cva = new CompetingVarArgs(new Object[] {"a", "b"});
+                        CompetingVarArgs cvaInt = new CompetingVarArgs(new Object[] {1, 2});
+                        CompetingPrefixedVarArgs cpva = new CompetingPrefixedVarArgs(3, new Object[] {"a", "b"});
+                        CloneableHolder ch = new CloneableHolder(new Cloneable[] {new String[][] {{"x"}, {"y"}}});
+                        SerializableHolder sh = new SerializableHolder(new Serializable[] {new String[][] {{"p"}, {"q"}}});
                         OverloadedHolder ov = new OverloadedHolder(new String[] {"v"});
                         OverloadedEmptyHolder ovEmpty = new OverloadedEmptyHolder(new String[0]);
                         return hMany.label + "|" + hOne.label + "|" + hEmpty.label
@@ -164,6 +211,9 @@ public class ArraySimplificationTest extends AbstractJdTest {
                                 + "|" + oDeepArr.length + ":" + oDeepArr.first.getClass().getSimpleName()
                                 + "|" + oPrimArr.length + "|" + oSingle.length
                                 + "|" + oEmptyStrArr.length + "|" + oStrArr.length + "|" + mRow.rows
+                                + "|" + cva.label + "|" + cvaInt.label + "|" + cpva.label
+                                + "|" + ch.length + ":" + ch.first.getClass().getSimpleName()
+                                + "|" + sh.length + ":" + sh.first.getClass().getSimpleName()
                                 + "|" + ov.label + "|" + ovEmpty.label;
                     }
                 }
@@ -180,5 +230,9 @@ public class ArraySimplificationTest extends AbstractJdTest {
         assertTrue(printed, printed.contains("new ObjectHolder(new Object[] { new String[] { \"nested\" } })"));
         assertTrue(printed, printed.contains("new OverloadedHolder(new String[] { \"v\" })"));
         assertTrue(printed, printed.contains("new OverloadedEmptyHolder(new String[0])"));
+        assertTrue(printed, printed.contains("new CompetingVarArgs(new Object[] { \"a\", \"b\" })"));
+        assertTrue(printed, printed.contains("new CompetingPrefixedVarArgs(3, new Object[] { \"a\", \"b\" })"));
+        assertTrue(printed, printed.contains("new CloneableHolder(new Cloneable[] {"));
+        assertTrue(printed, printed.contains("new SerializableHolder(new Serializable[] {"));
     }
 }

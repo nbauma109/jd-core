@@ -1490,11 +1490,55 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
             }
         } else if (lastArgument instanceof NewInitializedArray array && lastParameterType.equals(array.getType())) {
             ArrayVariableInitializer elements = array.getArrayInitializer();
+            Expressions spelled = spelledArguments(parameters, elements);
             if (isAmbiguousSingleVarArgElement(elements, lastParameterType)
-                    || hasFixedArityOverload(internalName, StringConstants.INSTANCE_CONSTRUCTOR, spelledArguments(parameters, elements))) {
+                    || hasFixedArityOverload(internalName, StringConstants.INSTANCE_CONSTRUCTOR, spelled)
+                    || hasOtherVarArgsConstructorOverload(internalName, expression.getDescriptor(), spelled)) {
                 expression.setVarArgs(false);
             }
         }
+    }
+
+    private boolean hasOtherVarArgsConstructorOverload(String internalName, String descriptor, List<Expression> spelled) {
+        JavaClass owner = parseClass(internalName);
+        if (owner == null) {
+            return false;
+        }
+        return Arrays.stream(owner.getMethods()).anyMatch(method ->
+                StringConstants.INSTANCE_CONSTRUCTOR.equals(method.getName())
+                        && (method.getAccessFlags() & Const.ACC_VARARGS) != 0
+                        && !method.getSignature().equals(descriptor)
+                        && takesVarArgs(method.getArgumentTypes(), spelled));
+    }
+
+    private boolean takesVarArgs(org.apache.bcel.generic.Type[] parameterTypes, List<Expression> arguments) {
+        int fixedCount = parameterTypes.length - 1;
+        if (fixedCount < 0 || arguments.size() < fixedCount) {
+            return false;
+        }
+        for (int i = 0; i < fixedCount; i++) {
+            if (!isPassable(arguments.get(i), parameterTypes[i].getSignature())) {
+                return false;
+            }
+        }
+        String varArgSignature = parameterTypes[fixedCount].getSignature();
+        if (!varArgSignature.startsWith("[")) {
+            return false;
+        }
+        String elementSignature = varArgSignature.substring(1);
+        for (int i = fixedCount; i < arguments.size(); i++) {
+            if (!isPassable(arguments.get(i), elementSignature)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean isArraySuperType(ObjectType type) {
+        String internalName = type.getInternalName();
+        return StringConstants.JAVA_LANG_OBJECT.equals(internalName)
+                || "java/lang/Cloneable".equals(internalName)
+                || "java/io/Serializable".equals(internalName);
     }
 
     private boolean isAmbiguousSingleVarArgElement(ArrayVariableInitializer elements, Type varArgsArrayType) {
@@ -1511,7 +1555,7 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
             return false;
         }
         if (singleType.getDimension() > varArgsArrayType.getDimension()) {
-            return targetElementType.equals(ObjectType.TYPE_OBJECT);
+            return isArraySuperType((ObjectType) targetElementType);
         }
         Type singleElementType = singleType.createType(0);
         return singleType.getDimension() == varArgsArrayType.getDimension()

@@ -131,6 +131,13 @@ public class ArraySimplificationTest extends AbstractJdTest {
                         }
                     }
 
+                    static class MatrixHolder {
+                        final int rows;
+                        MatrixHolder(Object[]... rows) {
+                            this.rows = rows.length;
+                        }
+                    }
+
                     public static Object run() {
                         Holder hMany = new Holder("h1", "h2");
                         Holder hOne = new Holder("only");
@@ -143,6 +150,9 @@ public class ArraySimplificationTest extends AbstractJdTest {
                         ObjectHolder oArr = new ObjectHolder(new Object[] {new String[] {"nested"}});
                         ObjectHolder oPrimArr = new ObjectHolder(new Object[] {new int[] {1, 2}});
                         ObjectHolder oSingle = new ObjectHolder(new Object[] {"plain"});
+                        ObjectHolder oEmptyStrArr = new ObjectHolder(new String[0]);
+                        ObjectHolder oStrArr = new ObjectHolder(new String[] {"s1", "s2"});
+                        MatrixHolder mRow = new MatrixHolder(new Object[][] {new String[] {"m"}});
                         OverloadedHolder ov = new OverloadedHolder(new String[] {"v"});
                         OverloadedEmptyHolder ovEmpty = new OverloadedEmptyHolder(new String[0]);
                         return hMany.label + "|" + hOne.label + "|" + hEmpty.label
@@ -150,6 +160,7 @@ public class ArraySimplificationTest extends AbstractJdTest {
                                 + "|" + pMany.label + "|" + pEmpty.label
                                 + "|" + oNull.length + ":" + oNull.first
                                 + "|" + oArr.length + "|" + oPrimArr.length + "|" + oSingle.length
+                                + "|" + oEmptyStrArr.length + "|" + oStrArr.length + "|" + mRow.rows
                                 + "|" + ov.label + "|" + ovEmpty.label;
                     }
                 }

@@ -55,7 +55,7 @@ public abstract class AbstractTypeParametersToTypeArgumentsBinder {
 
     public void updateNewExpression(ClassFileNewExpression ne, String descriptor, TypeMaker.MethodTypes methodTypes, BaseExpression parameters) {
         ne.set(descriptor, clone(methodTypes.getParameterTypes()), parameters);
-        ne.setVarArgsOverride(methodTypes.isVarArgs());
+        ne.setVarArgs(methodTypes.isVarArgs());
     }
 
     public static BaseType clone(BaseType parameterTypes) {

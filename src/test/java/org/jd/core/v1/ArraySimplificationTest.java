@@ -143,7 +143,7 @@ public class ArraySimplificationTest extends AbstractJdTest {
         assertTrue(printed, printed.contains("new PrefixedHolder(8)"));
         assertTrue(printed, printed.contains("new ObjectHolder(new Object[] { null })")
                 || printed.contains("new ObjectHolder(new Object[1])"));
-        assertTrue(printed, printed.contains("new ObjectHolder(new String[] { \"nested\" })"));
+        assertTrue(printed, printed.contains("new ObjectHolder(new Object[] { new String[] { \"nested\" } })"));
         assertTrue(printed, printed.contains("new OverloadedHolder(new String[] { \"v\" })"));
     }
 }

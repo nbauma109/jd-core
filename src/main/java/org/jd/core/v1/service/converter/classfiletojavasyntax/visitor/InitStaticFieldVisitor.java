@@ -25,6 +25,7 @@ import org.jd.core.v1.model.javasyntax.declaration.StaticInitializerDeclaration;
 import org.jd.core.v1.model.javasyntax.expression.Expression;
 import org.jd.core.v1.model.javasyntax.expression.FieldReferenceExpression;
 import org.jd.core.v1.model.javasyntax.expression.LocalVariableReferenceExpression;
+import org.jd.core.v1.model.javasyntax.expression.NewInitializedArray;
 import org.jd.core.v1.model.javasyntax.expression.ObjectTypeReferenceExpression;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.model.javasyntax.expression.ClassFileLocalVariableReferenceExpression;
 import org.jd.core.v1.model.javasyntax.statement.BaseStatement;
@@ -247,7 +248,9 @@ public class InitStaticFieldVisitor extends AbstractJavaSyntaxVisitor {
                                 forwardFieldReferenceVisitor.init(internalTypeName, fields, fieldPositions, currentPosition);
                                 expression.accept(forwardFieldReferenceVisitor);
                             }
-                            fdr.setVariableInitializer(new ExpressionVariableInitializer(expression));
+                            fdr.setVariableInitializer(expression instanceof NewInitializedArray nia && fdn.getType().equals(nia.getType())
+                                    ? nia.getArrayInitializer()
+                                    : new ExpressionVariableInitializer(expression));
                             ((ClassFileFieldDeclaration)fdr.getFieldDeclaration()).setFirstLineNumber(expression.getLineNumber());
                             return true;
                         }

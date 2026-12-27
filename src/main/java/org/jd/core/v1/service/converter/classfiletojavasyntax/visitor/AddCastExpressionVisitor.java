@@ -992,8 +992,18 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
             // a lambda or a method reference has no type of its own: 'Object' cannot be its target
             return !(argument instanceof AbstractLambdaExpression) && !(argument instanceof MethodReferenceExpression);
         }
+        if (argumentType.getDimension() > 0) {
+            return isArrayPassableTo(argumentType, parameter);
+        }
         return argumentType instanceof ObjectType objectType && objectType.getDimension() == 0 && parameter.startsWith("L")
                 && typeMaker.isRawTypeAssignable(typeMaker.makeFromInternalTypeName(parameter.substring(1, parameter.length() - 1)), objectType);
+    }
+
+    private boolean isArrayPassableTo(Type argumentType, String parameter) {
+        if (parameter.startsWith("L")) {
+            return isArraySuperType(typeMaker.makeFromInternalTypeName(parameter.substring(1, parameter.length() - 1)));
+        }
+        return parameter.startsWith("[") && isArrayTypeAssignable(argumentType, typeMaker.makeFromSignature(parameter));
     }
 
     /** @return true if the class, or one which it extends, has a method of that name whose parameter types are the ones of the descriptor without the last one */
@@ -1470,6 +1480,88 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
         expression.setParameters(updateParameters(Collections.emptyMap(), typeBounds, parameterTypes, null,
                 parameters, new CastFlags(forceCast, unique, rawCast)));
         visitingWitnessedInvocation = oldVisitingWitnessedInvocation;
+        keepNewExpressionVarArgsArray(expression, parameterTypes);
+    }
+
+    private void keepNewExpressionVarArgsArray(ClassFileNewExpression expression, BaseType parameterTypes) {
+        BaseExpression parameters = expression.getParameters();
+        if (!expression.isVarArgs() || Utils.isEmpty(parameters) || parameterTypes == null || parameters.size() != parameterTypes.size()) {
+            return;
+        }
+        Type lastParameterType = parameterTypes.getLast();
+        Expression lastArgument = parameters.getLast();
+        if (lastParameterType.getDimension() == 0) {
+            return;
+        }
+        String internalName = expression.getObjectType().getInternalName();
+        if (lastArgument instanceof NewArray array && array.isEmptyNewArray() && lastParameterType.equals(array.getType())) {
+            List<Expression> leading = parameters.isList() ? parameters.getList().subList(0, parameters.size() - 1) : List.of();
+            if (hasOverloadWithoutTheLastParameterType(internalName, StringConstants.INSTANCE_CONSTRUCTOR, expression.getDescriptor())
+                    || hasFixedArityOverload(internalName, StringConstants.INSTANCE_CONSTRUCTOR, leading)
+                    || hasOtherVarArgsConstructorOverload(internalName, expression.getDescriptor(), leading)) {
+                expression.setVarArgs(false);
+            }
+        } else if (lastArgument instanceof NewInitializedArray array && lastParameterType.equals(array.getType())) {
+            ArrayVariableInitializer elements = array.getArrayInitializer();
+            Expressions spelled = spelledArguments(parameters, elements);
+            if (isAmbiguousSingleVarArgElement(elements, lastParameterType)
+                    || hasFixedArityOverload(internalName, StringConstants.INSTANCE_CONSTRUCTOR, spelled)
+                    || hasOtherVarArgsConstructorOverload(internalName, expression.getDescriptor(), spelled)) {
+                expression.setVarArgs(false);
+            }
+        }
+    }
+
+    private boolean hasOtherVarArgsConstructorOverload(String internalName, String descriptor, List<Expression> spelled) {
+        JavaClass owner = parseClass(internalName);
+        return owner != null && Arrays.stream(owner.getMethods()).anyMatch(method ->
+                StringConstants.INSTANCE_CONSTRUCTOR.equals(method.getName())
+                        && (method.getAccessFlags() & Const.ACC_VARARGS) != 0
+                        && !method.getSignature().equals(descriptor)
+                        && (takes(method.getArgumentTypes(), spelled) || takesVarArgs(method.getArgumentTypes(), spelled)));
+    }
+
+    private boolean takesVarArgs(org.apache.bcel.generic.Type[] parameterTypes, List<Expression> arguments) {
+        int fixedCount = parameterTypes.length - 1;
+        if (fixedCount < 0 || arguments.size() < fixedCount) {
+            return false;
+        }
+        String varArgSignature = parameterTypes[fixedCount].getSignature();
+        return varArgSignature.startsWith("[")
+                && IntStream.range(0, fixedCount).allMatch(i -> isPassable(arguments.get(i), parameterTypes[i].getSignature()))
+                && IntStream.range(fixedCount, arguments.size()).allMatch(i -> isPassable(arguments.get(i), varArgSignature.substring(1)));
+    }
+
+    private static boolean isArraySuperType(ObjectType type) {
+        String internalName = type.getInternalName();
+        return StringConstants.JAVA_LANG_OBJECT.equals(internalName)
+                || "java/lang/Cloneable".equals(internalName)
+                || "java/io/Serializable".equals(internalName);
+    }
+
+    private boolean isAmbiguousSingleVarArgElement(ArrayVariableInitializer elements, Type varArgsArrayType) {
+        if (elements.size() != 1) {
+            return false;
+        }
+        Expression single = elements.getFirst().getExpression();
+        if (single == null || single.isNullExpression()) {
+            return true;
+        }
+        return isArrayTypeAssignable(single.getType(), varArgsArrayType);
+    }
+
+    private boolean isArrayTypeAssignable(Type sourceType, Type targetType) {
+        Type targetElementType = targetType.createType(0);
+        if (sourceType.getDimension() == 0 || !targetElementType.isObjectType()) {
+            return false;
+        }
+        if (sourceType.getDimension() > targetType.getDimension()) {
+            return isArraySuperType((ObjectType) targetElementType);
+        }
+        Type sourceElementType = sourceType.createType(0);
+        return sourceType.getDimension() == targetType.getDimension()
+                && sourceElementType.isObjectType()
+                && typeMaker.isRawTypeAssignable((ObjectType) targetElementType, (ObjectType) sourceElementType);
     }
 
     /**

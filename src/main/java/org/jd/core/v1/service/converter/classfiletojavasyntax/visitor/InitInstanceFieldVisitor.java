@@ -25,6 +25,7 @@ import org.jd.core.v1.model.javasyntax.declaration.StaticInitializerDeclaration;
 import org.jd.core.v1.model.javasyntax.expression.Expression;
 import org.jd.core.v1.model.javasyntax.expression.FieldReferenceExpression;
 import org.jd.core.v1.model.javasyntax.expression.NewExpression;
+import org.jd.core.v1.model.javasyntax.expression.NewInitializedArray;
 import org.jd.core.v1.model.javasyntax.expression.SuperConstructorInvocationExpression;
 import org.jd.core.v1.model.javasyntax.statement.LocalVariableDeclarationStatement;
 import org.jd.core.v1.model.javasyntax.statement.Statement;
@@ -310,7 +311,10 @@ public class InitInstanceFieldVisitor extends AbstractJavaSyntaxVisitor {
 
                 if (declaration != null) {
                     Expression expression = putField.getRightExpression();
-                    declaration.setVariableInitializer(new ExpressionVariableInitializer(expression));
+                    declaration.setVariableInitializer(expression instanceof NewInitializedArray nia
+                            && declaration.getFieldDeclaration().getType().equals(nia.getType())
+                            ? nia.getArrayInitializer()
+                            : new ExpressionVariableInitializer(expression));
                     ((ClassFileFieldDeclaration) declaration.getFieldDeclaration()).setFirstLineNumber(expression.getLineNumber());
                 }
             }

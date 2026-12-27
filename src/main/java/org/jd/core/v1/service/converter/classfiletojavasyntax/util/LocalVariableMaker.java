@@ -147,8 +147,12 @@ public class LocalVariableMaker {
             int lastParameterIndex = parameterTypes.size() - 1;
             boolean varargs = (method.getAccessFlags() & Const.ACC_VARARGS) != 0;
 
+            // The outer instance of an inner class and the name and the ordinal of an enum, which the descriptor starts with, are not
+            // parameters of the declaration: neither the type annotations nor the names count them
+            int syntheticParameters = constructor && method.getArgumentTypes().length == parameterTypes.size() ? countSyntheticParameters(classFile, method) : 0;
+
             initRecordComponentParameters(classFile, method, parameterTypes, firstVariableIndex);
-            initLocalVariablesFromParameterTypes(classFile, parameterTypes, varargs, firstVariableIndex, lastParameterIndex);
+            initLocalVariablesFromParameterTypes(classFile, parameterTypes, varargs, firstVariableIndex, lastParameterIndex, syntheticParameters);
 
             if (comd instanceof ClassFileMethodDeclaration cfmd && cfmd.getCapturedParameterTypes() != null) {
                 applyCapturedParameterTypes(parameterTypes, firstVariableIndex, cfmd.getCapturedParameterTypes(), method.getLocalVariableTable() == null);
@@ -163,9 +167,6 @@ public class LocalVariableMaker {
             RuntimeInvisibleParameterAnnotations ripa = (RuntimeInvisibleParameterAnnotations) Stream.of(method.getAttributes()).filter(RuntimeInvisibleParameterAnnotations.class::isInstance).findAny().orElse(null);
 
             TypeAnnotationReader typeAnnotations = TypeAnnotationReader.of(method);
-            // The type annotations are numbered by the parameters of the declaration: the outer instance of an inner class and the name and the ordinal
-            // of an enum, which the descriptor starts with, are not counted
-            int syntheticParameters = constructor && method.getArgumentTypes().length == parameterTypes.size() ? countSyntheticParameters(classFile, method) : 0;
 
             if (rvpa == null && ripa == null && !typeAnnotations.hasParameterAnnotations()) {
                 AbstractLocalVariable lv;
@@ -397,11 +398,12 @@ public class LocalVariableMaker {
         }
     }
 
-    protected void initLocalVariablesFromParameterTypes(ClassFile classFile, BaseType parameterTypes, boolean varargs, int firstVariableIndex, int lastParameterIndex) {
+    protected void initLocalVariablesFromParameterTypes(ClassFile classFile, BaseType parameterTypes, boolean varargs, int firstVariableIndex, int lastParameterIndex, int syntheticParameters) {
         Map<Type, Boolean> typeMap = new HashMap<>();
         DefaultList<Type> t = parameterTypes.getList();
 
-        for (int parameterIndex=0; parameterIndex<=lastParameterIndex; parameterIndex++) {
+        // a name is numbered when the declaration has several parameters of the type
+        for (int parameterIndex=syntheticParameters; parameterIndex<=lastParameterIndex; parameterIndex++) {
             Type type = t.get(parameterIndex);
             typeMap.put(type, Boolean.valueOf(typeMap.containsKey(type)));
         }
@@ -420,9 +422,6 @@ public class LocalVariableMaker {
             parameterNamePrefix += innerTypeDepth;
         }
 
-        StringBuilder sb = new StringBuilder();
-        GenerateParameterSuffixNameVisitor generateParameterSuffixNameVisitor = new GenerateParameterSuffixNameVisitor();
-
         Type type;
         AbstractLocalVariable lv;
         for (int parameterIndex=0, variableIndex=firstVariableIndex; parameterIndex<=lastParameterIndex; parameterIndex++, variableIndex++) {
@@ -430,37 +429,8 @@ public class LocalVariableMaker {
             lv = localVariableSet.root(variableIndex);
 
             if (lv == null) {
-                sb.setLength(0);
-                sb.append(parameterNamePrefix);
-
-                if (parameterIndex == lastParameterIndex && varargs) {
-                    sb.append("VarArgs");
-//                } else if (type.getDimension() > 1) {
-//                    sb.append("ArrayOfArray");
-                } else {
-                    if (type.getDimension() > 0) {
-                        sb.append("ArrayOf");
-                    }
-                    type.accept(generateParameterSuffixNameVisitor);
-                    sb.append(generateParameterSuffixNameVisitor.getSuffix());
-                }
-
-                int length = sb.length();
-                int counter = 1;
-
-                if (Boolean.TRUE.equals(typeMap.get(type))) {
-                    sb.append(counter);
-                    counter++;
-                }
-
-                String name = sb.toString();
-
-                while (names.contains(name)) {
-                    sb.setLength(length);
-                    sb.append(counter);
-                    counter++;
-                    name = sb.toString();
-                }
+                String name = generateParameterName(parameterNamePrefix, type, parameterIndex == lastParameterIndex && varargs,
+                        Boolean.TRUE.equals(typeMap.get(type)));
 
                 names.add(name);
                 createParameterVisitor.init(variableIndex, name);
@@ -476,6 +446,34 @@ public class LocalVariableMaker {
                 variableIndex++;
             }
         }
+    }
+
+    private String generateParameterName(String prefix, Type type, boolean varargs, boolean numbered) {
+        StringBuilder sb = new StringBuilder(prefix);
+        if (varargs) {
+            sb.append("VarArgs");
+        } else {
+            if (type.getDimension() > 0) {
+                sb.append("ArrayOf");
+            }
+            GenerateParameterSuffixNameVisitor visitor = new GenerateParameterSuffixNameVisitor();
+            type.accept(visitor);
+            sb.append(visitor.getSuffix());
+        }
+
+        int length = sb.length();
+        int counter = 1;
+        if (numbered) {
+            sb.append(counter++);
+        }
+
+        String name = sb.toString();
+        while (names.contains(name)) {
+            sb.setLength(length);
+            sb.append(counter++);
+            name = sb.toString();
+        }
+        return name;
     }
 
     public AbstractLocalVariable getLocalVariable(int index, int offset) {

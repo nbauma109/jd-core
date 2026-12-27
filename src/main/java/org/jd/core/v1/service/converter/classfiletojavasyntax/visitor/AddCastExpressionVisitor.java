@@ -992,8 +992,18 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
             // a lambda or a method reference has no type of its own: 'Object' cannot be its target
             return !(argument instanceof AbstractLambdaExpression) && !(argument instanceof MethodReferenceExpression);
         }
+        if (argumentType.getDimension() > 0) {
+            return isArrayPassableTo(argumentType, parameter);
+        }
         return argumentType instanceof ObjectType objectType && objectType.getDimension() == 0 && parameter.startsWith("L")
                 && typeMaker.isRawTypeAssignable(typeMaker.makeFromInternalTypeName(parameter.substring(1, parameter.length() - 1)), objectType);
+    }
+
+    private boolean isArrayPassableTo(Type argumentType, String parameter) {
+        if (parameter.startsWith("L")) {
+            return isArraySuperType(typeMaker.makeFromInternalTypeName(parameter.substring(1, parameter.length() - 1)));
+        }
+        return parameter.startsWith("[") && isArrayTypeAssignable(argumentType, typeMaker.makeFromSignature(parameter));
     }
 
     /** @return true if the class, or one which it extends, has a method of that name whose parameter types are the ones of the descriptor without the last one */
@@ -1485,7 +1495,9 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
         }
         String internalName = expression.getObjectType().getInternalName();
         if (lastArgument instanceof NewArray array && array.isEmptyNewArray() && lastParameterType.equals(array.getType())) {
-            if (hasOverloadWithoutTheLastParameterType(internalName, StringConstants.INSTANCE_CONSTRUCTOR, expression.getDescriptor())) {
+            List<Expression> leading = parameters.isList() ? parameters.getList().subList(0, parameters.size() - 1) : List.of();
+            if (hasOverloadWithoutTheLastParameterType(internalName, StringConstants.INSTANCE_CONSTRUCTOR, expression.getDescriptor())
+                    || hasOtherVarArgsConstructorOverload(internalName, expression.getDescriptor(), leading)) {
                 expression.setVarArgs(false);
             }
         } else if (lastArgument instanceof NewInitializedArray array && lastParameterType.equals(array.getType())) {
@@ -1534,18 +1546,21 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
         if (single == null || single.isNullExpression()) {
             return true;
         }
-        Type singleType = single.getType();
-        Type targetElementType = varArgsArrayType.createType(0);
-        if (singleType.getDimension() == 0 || !targetElementType.isObjectType()) {
+        return isArrayTypeAssignable(single.getType(), varArgsArrayType);
+    }
+
+    private boolean isArrayTypeAssignable(Type sourceType, Type targetType) {
+        Type targetElementType = targetType.createType(0);
+        if (sourceType.getDimension() == 0 || !targetElementType.isObjectType()) {
             return false;
         }
-        if (singleType.getDimension() > varArgsArrayType.getDimension()) {
+        if (sourceType.getDimension() > targetType.getDimension()) {
             return isArraySuperType((ObjectType) targetElementType);
         }
-        Type singleElementType = singleType.createType(0);
-        return singleType.getDimension() == varArgsArrayType.getDimension()
-                && singleElementType.isObjectType()
-                && typeMaker.isRawTypeAssignable((ObjectType) targetElementType, (ObjectType) singleElementType);
+        Type sourceElementType = sourceType.createType(0);
+        return sourceType.getDimension() == targetType.getDimension()
+                && sourceElementType.isObjectType()
+                && typeMaker.isRawTypeAssignable((ObjectType) targetElementType, (ObjectType) sourceElementType);
     }
 
     /**

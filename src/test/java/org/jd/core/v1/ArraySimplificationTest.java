@@ -201,6 +201,16 @@ public class ArraySimplificationTest extends AbstractJdTest {
                         }
                     }
 
+                    static class CloneableFixedOverload {
+                        final String label;
+                        CloneableFixedOverload(Object... values) {
+                            this.label = "obj:" + values.length;
+                        }
+                        CloneableFixedOverload(Cloneable a, Cloneable b) {
+                            this.label = "cloneable:" + a.getClass().getSimpleName() + "," + b.getClass().getSimpleName();
+                        }
+                    }
+
                     public static Object run() {
                         Holder hMany = new Holder("h1", "h2");
                         Holder hOne = new Holder("only");
@@ -218,8 +228,11 @@ public class ArraySimplificationTest extends AbstractJdTest {
                         ObjectHolder oStrArr = new ObjectHolder(new String[] {"s1", "s2"});
                         MatrixHolder mRow = new MatrixHolder(new Object[][] {new String[] {"m"}});
                         CompetingVarArgs cva = new CompetingVarArgs(new Object[] {"a", "b"});
+                        CompetingVarArgs cvaEmpty = new CompetingVarArgs(new Object[0]);
                         CompetingVarArgs cvaInt = new CompetingVarArgs(new Object[] {1, 2});
                         CompetingPrefixedVarArgs cpva = new CompetingPrefixedVarArgs(3, new Object[] {"a", "b"});
+                        CompetingPrefixedVarArgs cpvaEmpty = new CompetingPrefixedVarArgs(4, new Object[0]);
+                        CloneableFixedOverload cfo = new CloneableFixedOverload(new Object[] {new int[] {1}, new int[] {2}});
                         CloneableHolder ch = new CloneableHolder(new Cloneable[] {new String[][] {{"x"}, {"y"}}});
                         SerializableHolder sh = new SerializableHolder(new Serializable[] {new String[][] {{"p"}, {"q"}}});
                         OverloadedHolder ov = new OverloadedHolder(new String[] {"v"});
@@ -232,7 +245,8 @@ public class ArraySimplificationTest extends AbstractJdTest {
                                 + "|" + oDeepArr.length + ":" + oDeepArr.first.getClass().getSimpleName()
                                 + "|" + oPrimArr.length + "|" + oSingle.length
                                 + "|" + oEmptyStrArr.length + "|" + oStrArr.length + "|" + mRow.rows
-                                + "|" + cva.label + "|" + cvaInt.label + "|" + cpva.label
+                                + "|" + cva.label + "|" + cvaEmpty.label + "|" + cvaInt.label
+                                + "|" + cpva.label + "|" + cpvaEmpty.label + "|" + cfo.label
                                 + "|" + ch.length + ":" + ch.first.getClass().getSimpleName()
                                 + "|" + sh.length + ":" + sh.first.getClass().getSimpleName()
                                 + "|" + ov.label + "|" + ovEmpty.label;
@@ -252,7 +266,10 @@ public class ArraySimplificationTest extends AbstractJdTest {
         assertTrue(printed, printed.contains("new OverloadedHolder(new String[] { \"v\" })"));
         assertTrue(printed, printed.contains("new OverloadedEmptyHolder(new String[0])"));
         assertTrue(printed, printed.contains("new CompetingVarArgs(new Object[] { \"a\", \"b\" })"));
+        assertTrue(printed, printed.contains("new CompetingVarArgs(new Object[0])"));
         assertTrue(printed, printed.contains("new CompetingPrefixedVarArgs(3, new Object[] { \"a\", \"b\" })"));
+        assertTrue(printed, printed.contains("new CompetingPrefixedVarArgs(4, new Object[0])"));
+        assertTrue(printed, printed.contains("new CloneableFixedOverload(new Object[] { new int[] { 1 }, new int[] { 2 } })"));
         assertTrue(printed, printed.contains("new CloneableHolder(new Cloneable[] {"));
         assertTrue(printed, printed.contains("new SerializableHolder(new Serializable[] {"));
     }

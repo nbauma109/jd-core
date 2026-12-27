@@ -1497,6 +1497,7 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
         if (lastArgument instanceof NewArray array && array.isEmptyNewArray() && lastParameterType.equals(array.getType())) {
             List<Expression> leading = parameters.isList() ? parameters.getList().subList(0, parameters.size() - 1) : List.of();
             if (hasOverloadWithoutTheLastParameterType(internalName, StringConstants.INSTANCE_CONSTRUCTOR, expression.getDescriptor())
+                    || hasFixedArityOverload(internalName, StringConstants.INSTANCE_CONSTRUCTOR, leading)
                     || hasOtherVarArgsConstructorOverload(internalName, expression.getDescriptor(), leading)) {
                 expression.setVarArgs(false);
             }

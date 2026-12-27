@@ -211,6 +211,16 @@ public class ArraySimplificationTest extends AbstractJdTest {
                         }
                     }
 
+                    static class WidenedEmptyOverload {
+                        final String label;
+                        WidenedEmptyOverload(Object prefix) {
+                            this.label = "fixed:" + prefix;
+                        }
+                        WidenedEmptyOverload(String prefix, Object... values) {
+                            this.label = "var:" + prefix + ":" + values.length;
+                        }
+                    }
+
                     public static Object run() {
                         Holder hMany = new Holder("h1", "h2");
                         Holder hOne = new Holder("only");
@@ -233,6 +243,7 @@ public class ArraySimplificationTest extends AbstractJdTest {
                         CompetingPrefixedVarArgs cpva = new CompetingPrefixedVarArgs(3, new Object[] {"a", "b"});
                         CompetingPrefixedVarArgs cpvaEmpty = new CompetingPrefixedVarArgs(4, new Object[0]);
                         CloneableFixedOverload cfo = new CloneableFixedOverload(new Object[] {new int[] {1}, new int[] {2}});
+                        WidenedEmptyOverload weo = new WidenedEmptyOverload("x", new Object[0]);
                         CloneableHolder ch = new CloneableHolder(new Cloneable[] {new String[][] {{"x"}, {"y"}}});
                         SerializableHolder sh = new SerializableHolder(new Serializable[] {new String[][] {{"p"}, {"q"}}});
                         OverloadedHolder ov = new OverloadedHolder(new String[] {"v"});
@@ -246,7 +257,7 @@ public class ArraySimplificationTest extends AbstractJdTest {
                                 + "|" + oPrimArr.length + "|" + oSingle.length
                                 + "|" + oEmptyStrArr.length + "|" + oStrArr.length + "|" + mRow.rows
                                 + "|" + cva.label + "|" + cvaEmpty.label + "|" + cvaInt.label
-                                + "|" + cpva.label + "|" + cpvaEmpty.label + "|" + cfo.label
+                                + "|" + cpva.label + "|" + cpvaEmpty.label + "|" + cfo.label + "|" + weo.label
                                 + "|" + ch.length + ":" + ch.first.getClass().getSimpleName()
                                 + "|" + sh.length + ":" + sh.first.getClass().getSimpleName()
                                 + "|" + ov.label + "|" + ovEmpty.label;
@@ -270,6 +281,7 @@ public class ArraySimplificationTest extends AbstractJdTest {
         assertTrue(printed, printed.contains("new CompetingPrefixedVarArgs(3, new Object[] { \"a\", \"b\" })"));
         assertTrue(printed, printed.contains("new CompetingPrefixedVarArgs(4, new Object[0])"));
         assertTrue(printed, printed.contains("new CloneableFixedOverload(new Object[] { new int[] { 1 }, new int[] { 2 } })"));
+        assertTrue(printed, printed.contains("new WidenedEmptyOverload(\"x\", new Object[0])"));
         assertTrue(printed, printed.contains("new CloneableHolder(new Cloneable[] {"));
         assertTrue(printed, printed.contains("new SerializableHolder(new Serializable[] {"));
     }

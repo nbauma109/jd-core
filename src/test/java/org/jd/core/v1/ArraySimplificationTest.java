@@ -151,6 +151,12 @@ public class ArraySimplificationTest extends AbstractJdTest {
 
                     static class CompetingPrefixedVarArgs {
                         final String label;
+                        CompetingPrefixedVarArgs(int id) {
+                            this.label = id + ":fixed";
+                        }
+                        String label() {
+                            return label;
+                        }
                         CompetingPrefixedVarArgs(int id, Object... values) {
                             this.label = id + ":obj:" + Arrays.toString(values);
                         }

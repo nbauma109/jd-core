@@ -17,6 +17,7 @@ import org.apache.bcel.classfile.LineNumberTable;
 import org.apache.bcel.classfile.Method;
 import org.apache.bcel.generic.ConstantPoolGen;
 import org.apache.bcel.generic.InstructionList;
+import org.apache.bcel.generic.Select;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.model.cfg.BasicBlock;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.model.cfg.BasicBlock.SwitchCase;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.model.cfg.ControlFlowGraph;
@@ -34,6 +35,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
 
+import static org.jd.core.v1.service.converter.classfiletojavasyntax.util.ByteCodeUtil.operandIndex;
+import static org.jd.core.v1.service.converter.classfiletojavasyntax.util.ByteCodeUtil.jumpTarget;
 import static org.apache.bcel.Const.AASTORE;
 import static org.apache.bcel.Const.ALOAD;
 import static org.apache.bcel.Const.ALOAD_0;
@@ -193,7 +196,9 @@ public class ControlFlowGraphMaker {
             InstanceOfPatternBinding.find(method).values().forEach(binding -> patternStoreOffsets.add(binding.storeOffset()));
         }
         int opcode;
-        for (int offset=0; offset<length; offset++) {
+        int offset = 0;
+
+        while (offset < length) {
             int previousInstructionOffset = lastOffset;
             nextOffsets[lastOffset] = offset;
             lastOffset = offset;
@@ -273,26 +278,19 @@ public class ControlFlowGraphMaker {
                         lastStatementOffset = offset;
                     }
                     break;
-                case INVOKEVIRTUAL, INVOKESPECIAL, INVOKESTATIC:
-                    ConstantCP constantMemberRef = constants.getConstant( (code[++offset] & 255) << 8 | code[++offset] & 255 );
+                case INVOKEVIRTUAL, INVOKESPECIAL, INVOKESTATIC, INVOKEINTERFACE, INVOKEDYNAMIC:
+                    ConstantCP constantMemberRef = constants.getConstant(operandIndex(code, offset));
                     ConstantNameAndType constantNameAndType = constants.getConstant(constantMemberRef.getNameAndTypeIndex());
                     String descriptor = constants.getConstantString(constantNameAndType.getSignatureIndex(), Const.CONSTANT_Utf8);
-                    if (descriptor.charAt(descriptor.length()-1) == 'V') {
-                        lastStatementOffset = offset;
-                    }
-                    break;
-                case INVOKEINTERFACE, INVOKEDYNAMIC:
-                    constantMemberRef = constants.getConstant( (code[++offset] & 255) << 8 | code[++offset] & 255 );
-                    constantNameAndType = constants.getConstant(constantMemberRef.getNameAndTypeIndex());
-                    descriptor = constants.getConstantString(constantNameAndType.getSignatureIndex(), Const.CONSTANT_Utf8);
-                    offset += 2; // Skip 2 bytes
+                    // 'invokeinterface' and 'invokedynamic' have two more bytes after the index
+                    offset += opcode == INVOKEINTERFACE || opcode == INVOKEDYNAMIC ? 4 : 2;
                     if (descriptor.charAt(descriptor.length()-1) == 'V') {
                         lastStatementOffset = offset;
                     }
                     break;
                 case IINC:
                     offset += 2;
-                    if (lastStatementOffset+3 == offset && !checkILOADForIINC(code, offset, code[offset-1] & 255)) {
+                    if (lastStatementOffset+3 == offset && !checkILOADForIINC(code, offset, operandIndex(code, offset - 2))) {
                         // Last instruction is a 'statement' & the next instruction is not a matching ILOAD -> IINC as a statement
                         lastStatementOffset = offset;
                     }
@@ -312,41 +310,30 @@ public class ControlFlowGraphMaker {
                         map[lastStatementOffset + 1] = MARK;
                     }
                     // The target of a conditional or an unconditional goto/jump instruction is a leader
-                    int branchOffset = offset + (short)((code[++offset] & 255) << 8 | code[++offset] & 255);
-                    map[branchOffset] = MARK;
+                    int gotoTarget = jumpTarget(code, offset);
+                    offset += 2;
+                    map[gotoTarget] = MARK;
                     types[offset] = gotoType;
-                    branchOffsets[offset] = branchOffset;
+                    branchOffsets[offset] = gotoTarget;
                     // The instruction that immediately follows a conditional or an unconditional goto/jump instruction is a leader
                     if (offset + 1 < length) {
                         map[offset + 1] = MARK;
                     }
                     lastStatementOffset = offset;
                     break;
-                case JSR:
-                    if (lastStatementOffset != -1) {
-                        map[lastStatementOffset + 1] = MARK;
-                    }
-                    // The target of a conditional or an unconditional goto/jump instruction is a leader
-                    branchOffset = offset + (short)((code[++offset] & 255) << 8 | code[++offset] & 255);
-                    map[branchOffset] = MARK;
-                    types[offset] = 'j';
-                    branchOffsets[offset] = branchOffset;
-                    // The instruction that immediately follows a conditional or an unconditional goto/jump instruction is a leader
-                    if (offset + 1 < length) {
-                        map[offset + 1] = MARK;
-                    }
-                    lastStatementOffset = offset;
-                    break;
-                case IFEQ, IFNE, IFLT, IFGE, IFGT, IFLE,
+                case JSR, JSR_W,
+                     IFEQ, IFNE, IFLT, IFGE, IFGT, IFLE,
                      IF_ICMPEQ, IF_ICMPNE, IF_ICMPLT, IF_ICMPGE, IF_ICMPGT, IF_ICMPLE, IF_ACMPEQ, IF_ACMPNE,
                      IFNULL, IFNONNULL:
                     if (lastStatementOffset != -1) {
                         map[lastStatementOffset + 1] = MARK;
                     }
                     // The target of a conditional or an unconditional goto/jump instruction is a leader
-                    branchOffset = offset + (short)((code[++offset] & 255) << 8 | code[++offset] & 255);
+                    int branchOffset = jumpTarget(code, offset);
+                    char branchType = opcode == JSR || opcode == JSR_W ? 'j' : 'c';
+                    offset += opcode == JSR_W ? 4 : 2;
                     map[branchOffset] = MARK;
-                    types[offset] = 'c';
+                    types[offset] = branchType;
                     branchOffsets[offset] = branchOffset;
                     // The instruction that immediately follows a conditional or an unconditional goto/jump instruction is a leader
                     if (offset + 1 < length) {
@@ -354,55 +341,26 @@ public class ControlFlowGraphMaker {
                     }
                     lastStatementOffset = offset;
                     break;
-                case TABLESWITCH:
-                    // Skip padding
-                    int i = offset + 4 & 0xFFFC;
-                    int defaultOffset = offset + ((code[i++] & 255) << 24 | (code[i++] & 255) << 16 | (code[i++] & 255) << 8 | code[i++] & 255);
+                case TABLESWITCH, LOOKUPSWITCH:
+                    Select select = (Select) ByteCodeUtil.readInstruction(code, offset);
+                    int[] matches = select.getMatchs();
+                    int[] deltas = select.getIndices();
+                    // The default case comes first
+                    int[] values = new int[matches.length + 1];
+                    int[] offsets = new int[matches.length + 1];
 
-                    map[defaultOffset] = MARK;
+                    offsets[0] = offset + select.getIndex();
+                    map[offsets[0]] = MARK;
 
-                    int low = (code[i++] & 255) << 24 | (code[i++] & 255) << 16 | (code[i++] & 255) << 8 | code[i++] & 255;
-                    int high = (code[i++] & 255) << 24 | (code[i++] & 255) << 16 | (code[i++] & 255) << 8 | code[i++] & 255;
-                    int[] values = new int[high - low + 2];
-                    int[] offsets = new int[high - low + 2];
-
-                    offsets[0] = defaultOffset;
-
-                    for (int j=1, len=high-low+2; j<len; j++) {
-                        values[j] = low + j - 1;
-                        branchOffset = offsets[j] = offset + ((code[i++] & 255) << 24 | (code[i++] & 255) << 16 | (code[i++] & 255) << 8 | code[i++] & 255);
-                        map[branchOffset] = MARK;
+                    for (int j=1; j<=matches.length; j++) {
+                        values[j] = matches[j - 1];
+                        offsets[j] = offset + deltas[j - 1];
+                        map[offsets[j]] = MARK;
                     }
 
-                    switchStarts[i - 1] = offset;
-                    offset = i - 1;
-                    types[offset] = 's';
-                    switchValues[offset] = values;
-                    switchOffsets[offset] = offsets;
-                    lastStatementOffset = offset;
-                    break;
-                case LOOKUPSWITCH:
-                    // Skip padding
-                    i = offset + 4 & 0xFFFC;
-                    defaultOffset = offset + ((code[i++] & 255) << 24 | (code[i++] & 255) << 16 | (code[i++] & 255) << 8 | code[i++] & 255);
-
-                    map[defaultOffset] = MARK;
-
-                    int npairs = (code[i++] & 255) << 24 | (code[i++] & 255) << 16 | (code[i++] & 255) << 8 | code[i++] & 255;
-
-                    values = new int[npairs + 1];
-                    offsets = new int[npairs + 1];
-
-                    offsets[0] = defaultOffset;
-
-                    for (int j=1; j<=npairs; j++) {
-                        values[j] = (code[i++] & 255) << 24 | (code[i++] & 255) << 16 | (code[i++] & 255) << 8 | code[i++] & 255;
-                        branchOffset = offsets[j] = offset + ((code[i++] & 255) << 24 | (code[i++] & 255) << 16 | (code[i++] & 255) << 8 | code[i++] & 255);
-                        map[branchOffset] = MARK;
-                    }
-
-                    switchStarts[i - 1] = offset;
-                    offset = i - 1;
+                    int switchEnd = offset + select.getLength() - 1;
+                    switchStarts[switchEnd] = offset;
+                    offset = switchEnd;
                     types[offset] = 's';
                     switchValues[offset] = values;
                     switchOffsets[offset] = offsets;
@@ -439,7 +397,7 @@ public class ControlFlowGraphMaker {
                     switch (opcode) {
                         case IINC:
                             offset += 4;
-                            if (lastStatementOffset+6 == offset && !checkILOADForIINC(code, offset, (code[offset-3] & 255) << 8 | code[offset-2] & 255)) {
+                            if (lastStatementOffset+6 == offset && !checkILOADForIINC(code, offset, operandIndex(code, offset - 5))) {
                                 // Last instruction is a 'statement' & the next instruction is not a matching ILOAD -> IINC as a statement
                                 lastStatementOffset = offset;
                             }
@@ -467,25 +425,11 @@ public class ControlFlowGraphMaker {
                 case GOTO_W:
                     char wideGotoType = gotoType(lastStatementOffset+1 == offset, patternStoreOffsets.contains(previousInstructionOffset));
 
-                    branchOffset = offset + ((code[++offset] & 255) << 24 | (code[++offset] & 255) << 16 | (code[++offset] & 255) << 8 | code[++offset] & 255);
-                    map[branchOffset] = MARK;
+                    int wideGotoTarget = jumpTarget(code, offset);
+                    offset += 4;
+                    map[wideGotoTarget] = MARK;
                     types[offset] = wideGotoType;
-                    branchOffsets[offset] = branchOffset;
-                    // The instruction that immediately follows a conditional or an unconditional goto/jump instruction is a leader
-                    if (offset + 1 < length) {
-                        map[offset + 1] = MARK;
-                    }
-                    lastStatementOffset = offset;
-                    break;
-                case JSR_W:
-                    if (lastStatementOffset != -1) {
-                        map[lastStatementOffset + 1] = MARK;
-                    }
-                    // The target of a conditional or an unconditional goto/jump instruction is a leader
-                    branchOffset = offset + ((code[++offset] & 255) << 24 | (code[++offset] & 255) << 16 | (code[++offset] & 255) << 8 | code[++offset] & 255);
-                    map[branchOffset] = MARK;
-                    types[offset] = 'j';
-                    branchOffsets[offset] = branchOffset;
+                    branchOffsets[offset] = wideGotoTarget;
                     // The instruction that immediately follows a conditional or an unconditional goto/jump instruction is a leader
                     if (offset + 1 < length) {
                         map[offset + 1] = MARK;
@@ -493,6 +437,7 @@ public class ControlFlowGraphMaker {
                     lastStatementOffset = offset;
                     break;
             }
+            offset++;
         }
         nextOffsets[lastOffset] = length;
         CodeException[] codeExceptions = attributeCode.getExceptionTable();
@@ -514,7 +459,7 @@ public class ControlFlowGraphMaker {
                     lineNumberStarts[entry.getStartPC()] = true;
                 }
             }
-            int offset = 0;
+            offset = 0;
             int lineNumber = lineNumberTable[0].getLineNumber();
 
             LineNumber lineNumberEntry;
@@ -556,7 +501,7 @@ public class ControlFlowGraphMaker {
         lastOffset = 0;
         // Add 'start'
         BasicBlock startBasicBlock = cfg.newBasicBlock(TYPE_START, 0, 0);
-        for (int offset=nextOffsets[0]; offset<length; offset=nextOffsets[offset]) {
+        for (offset=nextOffsets[0]; offset<length; offset=nextOffsets[offset]) {
             if (map[offset] != null) {
                 map[lastOffset] = cfg.newBasicBlock(lastOffset, offset);
                 lastOffset = offset;
@@ -636,9 +581,9 @@ public class ControlFlowGraphMaker {
                     boolean typeSwitch = switchStart >= 5 && (code[switchStart - 5] & 255) == Const.INVOKEDYNAMIC;
 
                     for (int j=1, len=offsets.length; j<len; j++) {
-                        int offset = offsets[j];
-                        if (offset != defaultOffset || typeSwitch && values[j] == -1) {
-                            bb = map[offset];
+                        int target = offsets[j];
+                        if (target != defaultOffset || typeSwitch && values[j] == -1) {
+                            bb = map[target];
                             switchCases.add(strings == null ? new SwitchCase(values[j], bb) : new SwitchCase(values[j], strings[j], bb));
                             bb.getPredecessors().add(basicBlock);
                         }
@@ -835,7 +780,7 @@ public class ControlFlowGraphMaker {
             int nextOpcode = code[offset] & 255;
 
             if (nextOpcode == ILOAD) {
-                if (index == (code[offset+1] & 255)) {
+                if (index == operandIndex(code, offset)) {
                     return true;
                 }
             } else if (nextOpcode == 26+index) { // ILOAD_0 ... ILOAD_3

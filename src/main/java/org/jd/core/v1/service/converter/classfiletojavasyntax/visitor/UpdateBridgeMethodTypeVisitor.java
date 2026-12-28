@@ -26,6 +26,7 @@ import org.jd.core.v1.service.converter.classfiletojavasyntax.model.javasyntax.d
 import org.jd.core.v1.service.converter.classfiletojavasyntax.model.javasyntax.declaration.ClassFileMethodDeclaration;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.util.TypeMaker;
 
+import static org.jd.core.v1.service.converter.classfiletojavasyntax.util.ByteCodeUtil.operandIndex;
 import static org.apache.bcel.Const.GETSTATIC;
 import static org.apache.bcel.Const.INVOKEINTERFACE;
 import static org.apache.bcel.Const.INVOKEVIRTUAL;
@@ -64,7 +65,7 @@ public class UpdateBridgeMethodTypeVisitor extends AbstractJavaSyntaxVisitor {
                 }
 
                 if (opcode >= GETSTATIC && opcode <= PUTFIELD) {
-                    final int index = (code[++offset] & 255) << 8 | code[++offset] & 255;
+                    final int index = operandIndex(code, offset);
                     final ConstantPool constants = method.getConstantPool();
                     final ConstantCP constantMemberRef = constants.getConstant(index);
                     final String typeName = constants.getConstantString(constantMemberRef.getClassIndex(), Const.CONSTANT_Class);
@@ -77,7 +78,7 @@ public class UpdateBridgeMethodTypeVisitor extends AbstractJavaSyntaxVisitor {
                     typeMaker.setMethodReturnedType(typeName, cfmd.getName(), cfmd.getDescriptor(), type);
                 }
                 if (opcode >= INVOKEVIRTUAL && opcode <= INVOKEINTERFACE) {
-                    final int index = (code[++offset] & 255) << 8 | code[++offset] & 255;
+                    final int index = operandIndex(code, offset);
                     final ConstantPool constants = method.getConstantPool();
                     final ConstantCP constantMemberRef = constants.getConstant(index);
                     final String typeName = constants.getConstantString(constantMemberRef.getClassIndex(), Const.CONSTANT_Class);

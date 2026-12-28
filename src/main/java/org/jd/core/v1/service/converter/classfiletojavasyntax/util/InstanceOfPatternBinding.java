@@ -6,6 +6,7 @@
  */
 package org.jd.core.v1.service.converter.classfiletojavasyntax.util;
 
+import java.util.stream.IntStream;
 import org.apache.bcel.Const;
 import org.apache.bcel.classfile.Code;
 import org.apache.bcel.classfile.CodeException;
@@ -50,6 +51,7 @@ import java.util.Set;
 import java.util.HashMap;
 import java.util.Map;
 
+import static org.jd.core.v1.service.converter.classfiletojavasyntax.util.ByteCodeUtil.jumpTarget;
 import static org.apache.bcel.Const.ALOAD;
 import static org.apache.bcel.Const.ALOAD_0;
 import static org.apache.bcel.Const.ALOAD_3;
@@ -59,13 +61,6 @@ import static org.apache.bcel.Const.ASTORE_3;
 import static org.apache.bcel.Const.CHECKCAST;
 import static org.apache.bcel.Const.GETFIELD;
 import static org.apache.bcel.Const.IFEQ;
-import static org.apache.bcel.Const.GOTO_W;
-import static org.apache.bcel.Const.IFNONNULL;
-import static org.apache.bcel.Const.IFNULL;
-import static org.apache.bcel.Const.JSR;
-import static org.apache.bcel.Const.JSR_W;
-import static org.apache.bcel.Const.LOOKUPSWITCH;
-import static org.apache.bcel.Const.TABLESWITCH;
 import static org.apache.bcel.Const.INSTANCEOF;
 
 /**
@@ -552,7 +547,7 @@ public record InstanceOfPatternBinding(int storeIndex, int storeOffset, int stor
 
         InstructionList list = new InstructionList(code);
         int ifOffset = instanceOfOffset + 3;
-        InstructionHandle start = list.findHandle(ifOffset + (short) ((code[ifOffset + 1] & 255) << 8 | code[ifOffset + 2] & 255));
+        InstructionHandle start = list.findHandle(jumpTarget(code, ifOffset));
         Deque<InstructionHandle> todo = new ArrayDeque<>();
         Set<Integer> visited = new HashSet<>();
 
@@ -625,7 +620,7 @@ public record InstanceOfPatternBinding(int storeIndex, int storeOffset, int stor
     private static boolean isAssignedAfterTheFailedBranch(int instanceOfOffset, InstanceOfPatternBinding binding, Iterable<InstanceOfPatternBinding> candidates, byte[] code,
             boolean[] starts) {
         int ifOffset = instanceOfOffset + 3;
-        int elseOffset = ifOffset + (short) ((code[ifOffset + 1] & 255) << 8 | code[ifOffset + 2] & 255);
+        int elseOffset = jumpTarget(code, ifOffset);
 
         for (int p = Math.max(elseOffset, binding.storeEndOffset()); p < code.length; p++) {
             if (starts[p] && storedIndex(code, p) == binding.storeIndex() && !isStoreOfBinding(p, candidates)) {
@@ -651,14 +646,14 @@ public record InstanceOfPatternBinding(int storeIndex, int storeOffset, int stor
      */
     private static boolean isStoredInTheOtherBranch(int instanceOfOffset, InstanceOfPatternBinding binding, byte[] code, boolean[] starts) {
         int ifOffset = instanceOfOffset + 3;
-        int elseOffset = ifOffset + (short) ((code[ifOffset + 1] & 255) << 8 | code[ifOffset + 2] & 255);
+        int elseOffset = jumpTarget(code, ifOffset);
         int jump = elseOffset - 3;
 
         if (jump < binding.storeEndOffset() || jump + 2 >= code.length || !starts[jump] || (code[jump] & 255) != Const.GOTO) {
             return false;
         }
 
-        int joinOffset = jump + (short) ((code[jump + 1] & 255) << 8 | code[jump + 2] & 255);
+        int joinOffset = jumpTarget(code, jump);
 
         for (int p = elseOffset; p < joinOffset && p < code.length; p++) {
             if (starts[p] && storedIndex(code, p) == binding.storeIndex()) {
@@ -709,7 +704,7 @@ public record InstanceOfPatternBinding(int storeIndex, int storeOffset, int stor
         if (opcode >= ASTORE_0 && opcode <= ASTORE_3) {
             return opcode - ASTORE_0;
         }
-        return opcode == ASTORE && offset + 1 < code.length ? code[offset + 1] & 255 : -1;
+        return opcode == ASTORE && offset + 1 < code.length ? ByteCodeUtil.operandIndex(code, offset) : -1;
     }
 
     /** @return the descriptor of the class of the 'instanceof' at 'p', null when the constants are not known */
@@ -718,7 +713,7 @@ public record InstanceOfPatternBinding(int storeIndex, int storeOffset, int stor
             return null;
         }
 
-        String name = constants.getConstantString((code[p + 1] & 255) << 8 | code[p + 2] & 255, Const.CONSTANT_Class);
+        String name = constants.getConstantString(ByteCodeUtil.operandIndex(code, p), Const.CONSTANT_Class);
 
         return name.startsWith("[") ? name : "L" + name + ";";
     }
@@ -810,34 +805,14 @@ public record InstanceOfPatternBinding(int storeIndex, int storeOffset, int stor
     }
 
     /** @return the offsets which the instruction at p may jump to: none for an instruction which does not branch */
-    private static java.util.stream.IntStream branchTargets(byte[] code, int p) {
-        int opcode = code[p] & 255;
-
-        if (opcode >= IFEQ && opcode <= JSR || opcode == IFNULL || opcode == IFNONNULL) {
-            return java.util.stream.IntStream.of(p + (short) ((code[p + 1] & 255) << 8 | code[p + 2] & 255));
+    private static IntStream branchTargets(byte[] code, int p) {
+        if (!(ByteCodeUtil.readInstruction(code, p) instanceof BranchInstruction branch)) {
+            return IntStream.empty();
         }
-        if (opcode == GOTO_W || opcode == JSR_W) {
-            return java.util.stream.IntStream.of(p + readInt(code, p + 1));
-        }
-        if (opcode == TABLESWITCH) {
-            int operands = (p + 4) & ~3;
-            int count = readInt(code, operands + 8) - readInt(code, operands + 4) + 1;
+        // The offsets of BCEL are relative to the instruction
+        IntStream target = IntStream.of(p + branch.getIndex());
 
-            return java.util.stream.IntStream.concat(java.util.stream.IntStream.of(p + readInt(code, operands)),
-                    java.util.stream.IntStream.range(0, count).map(i -> p + readInt(code, operands + 12 + 4 * i)));
-        }
-        if (opcode == LOOKUPSWITCH) {
-            int operands = (p + 4) & ~3;
-            int pairs = readInt(code, operands + 4);
-
-            return java.util.stream.IntStream.concat(java.util.stream.IntStream.of(p + readInt(code, operands)),
-                    java.util.stream.IntStream.range(0, pairs).map(i -> p + readInt(code, operands + 12 + 8 * i)));
-        }
-        return java.util.stream.IntStream.empty();
-    }
-
-    private static int readInt(byte[] code, int offset) {
-        return (code[offset] & 255) << 24 | (code[offset + 1] & 255) << 16 | (code[offset + 2] & 255) << 8 | code[offset + 3] & 255;
+        return branch instanceof Select select ? IntStream.concat(target, Arrays.stream(select.getIndices()).map(delta -> p + delta)) : target;
     }
 
     /** @return the length of the instructions which read the operand again to bind the variable, -1 if they are not the ones of the test: a local variable, or the field which the test reads */
@@ -866,7 +841,7 @@ public record InstanceOfPatternBinding(int storeIndex, int storeOffset, int stor
 
         int checkcastOffset = offset + loadLength;
         if ((code[checkcastOffset] & 255) != CHECKCAST
-                || code[checkcastOffset + 1] != code[instanceOfOffset + 1] || code[checkcastOffset + 2] != code[instanceOfOffset + 2]) {
+                || ByteCodeUtil.operandIndex(code, checkcastOffset) != ByteCodeUtil.operandIndex(code, instanceOfOffset)) {
             return null;
         }
 
@@ -875,7 +850,7 @@ public record InstanceOfPatternBinding(int storeIndex, int storeOffset, int stor
         int storeIndex;
         int storeLength;
         if (opcode == ASTORE) {
-            storeIndex = code[storeOffset + 1] & 255;
+            storeIndex = ByteCodeUtil.operandIndex(code, storeOffset);
             storeLength = 2;
         } else if (opcode >= ASTORE_0 && opcode <= ASTORE_3) {
             storeIndex = opcode - ASTORE_0;
@@ -884,7 +859,7 @@ public record InstanceOfPatternBinding(int storeIndex, int storeOffset, int stor
             return null;
         }
         // The failed test jumps over the binding: otherwise the cast and the store are no part of the test
-        int target = instanceOfOffset + 3 + (short) ((code[instanceOfOffset + 4] & 255) << 8 | code[instanceOfOffset + 5] & 255);
+        int target = jumpTarget(code, instanceOfOffset + 3);
 
         if (target < storeOffset + storeLength) {
             return null;
@@ -1052,6 +1027,6 @@ public record InstanceOfPatternBinding(int storeIndex, int storeOffset, int stor
         if (opcode >= ALOAD_0 && opcode <= ALOAD_3) {
             return opcode - ALOAD_0;
         }
-        return opcode == ALOAD && offset + 1 < code.length ? code[offset + 1] & 255 : -1;
+        return opcode == ALOAD && offset + 1 < code.length ? ByteCodeUtil.operandIndex(code, offset) : -1;
     }
 }

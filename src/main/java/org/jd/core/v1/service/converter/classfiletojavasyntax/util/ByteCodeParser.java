@@ -24,6 +24,14 @@ import org.apache.bcel.classfile.ConstantPool;
 import org.apache.bcel.classfile.ConstantString;
 import org.apache.bcel.classfile.ConstantUtf8;
 import org.apache.bcel.classfile.Method;
+import org.apache.bcel.generic.ASTORE;
+import org.apache.bcel.generic.ConstantPushInstruction;
+import org.apache.bcel.generic.IINC;
+import org.apache.bcel.generic.ILOAD;
+import org.apache.bcel.generic.Instruction;
+import org.apache.bcel.generic.MULTIANEWARRAY;
+import org.apache.bcel.generic.NEWARRAY;
+import org.apache.bcel.generic.Select;
 import org.jd.core.v1.model.classfile.ClassFile;
 import org.jd.core.v1.model.javasyntax.AbstractJavaSyntaxVisitor;
 import org.jd.core.v1.model.javasyntax.declaration.AbstractNopDeclarationVisitor;
@@ -125,6 +133,7 @@ import java.util.Set;
 import java.util.stream.IntStream;
 import java.util.stream.StreamSupport;
 
+import static org.jd.core.v1.service.converter.classfiletojavasyntax.util.ByteCodeUtil.operandIndex;
 import static org.apache.bcel.Const.*;
 import static org.jd.core.v1.model.javasyntax.statement.ReturnStatement.RETURN;
 import static org.jd.core.v1.model.javasyntax.type.ObjectType.TYPE_CLASS;
@@ -251,6 +260,8 @@ public class ByteCodeParser {
         while (offset < toOffset) {
             int startOffset = offset;
             opcode = code[offset] & 255;
+            // The operands are the ones of the instruction which BCEL decodes, for a 'wide' one too
+            Instruction instruction = ByteCodeUtil.readInstruction(code, offset);
             lineNumber = cfg.getLineNumber(offset);
 
             Integer skippedLength = skippedInstructionLengths.get(offset);
@@ -285,29 +296,36 @@ public class ByteCodeParser {
                     stack.push(new DoubleConstantExpression(lineNumber, opcode - 14D));
                     break;
                 case BIPUSH:
-                    value = (byte)(code[++offset] & 255);
+                    value = ((ConstantPushInstruction) instruction).getValue().intValue();
+                    offset++;
                     stack.push(new IntegerConstantExpression(lineNumber, PrimitiveTypeUtil.getPrimitiveTypeFromValue(value), value));
                     break;
                 case SIPUSH:
-                    value = (short)((code[++offset] & 255) << 8 | code[++offset] & 255);
+                    value = ((ConstantPushInstruction) instruction).getValue().intValue();
+                    offset += 2;
                     stack.push(new IntegerConstantExpression(lineNumber, PrimitiveTypeUtil.getPrimitiveTypeFromValue(value), value));
                     break;
                 case LDC:
-                    parseLDC(stack, constants, lineNumber, constants.getConstant(code[++offset] & 255));
+                    parseLDC(stack, constants, lineNumber, constants.getConstant(operandIndex(instruction)));
+                    offset++;
                     break;
                 case LDC_W, LDC2_W:
-                    parseLDC(stack, constants, lineNumber, constants.getConstant((code[++offset] & 255) << 8 | code[++offset] & 255));
+                    parseLDC(stack, constants, lineNumber, constants.getConstant(operandIndex(instruction)));
+                    offset += 2;
                     break;
                 case ILOAD:
-                    localVariable = localVariableMaker.getLocalVariable(code[++offset] & 255, offset);
+                    offset++;
+                    localVariable = localVariableMaker.getLocalVariable(operandIndex(instruction), offset);
                     parseILOAD(statements, stack, lineNumber, offset, localVariable);
                     break;
                 case LLOAD, FLOAD, DLOAD:
-                    localVariable = localVariableMaker.getLocalVariable(code[++offset] & 255, offset);
+                    offset++;
+                    localVariable = localVariableMaker.getLocalVariable(operandIndex(instruction), offset);
                     stack.push(new ClassFileLocalVariableReferenceExpression(lineNumber, offset, localVariable));
                     break;
                 case ALOAD:
-                    i = code[++offset] & 255;
+                    offset++;
+                    i = operandIndex(instruction);
                     localVariable = localVariableMaker.getLocalVariable(i, offset);
                     if (i == 0 && (method.getAccessFlags() & ACC_STATIC) == 0) {
                         stack.push(new ThisExpression(lineNumber, localVariable.getType()));
@@ -352,13 +370,15 @@ public class ByteCodeParser {
                 case ISTORE, LSTORE, FSTORE, DSTORE:
                     valueRef = stack.pop();
                     valueRef = widenStoredValue(stack, valueRef, typeStoredBy(opcode));
-                    localVariable = getLocalVariableInAssignment(code[++offset] & 255, offset + 2, valueRef);
+                    offset++;
+                    localVariable = getLocalVariableInAssignment(operandIndex(instruction), offset + 2, valueRef);
                     localVariable.setAssigned(true);
                     parseSTORE(statements, stack, lineNumber, offset, localVariable, valueRef);
                     break;
                 case ASTORE:
                     valueRef = stack.pop();
-                    localVariable = getLocalVariableInAssignment(code[++offset] & 255, offset + 1, valueRef);
+                    offset++;
+                    localVariable = getLocalVariableInAssignment(operandIndex(instruction), offset + 1, valueRef);
                     parseASTORE(statements, stack, lineNumber, offset, localVariable, valueRef);
                     break;
                 case ISTORE_0, ISTORE_1, ISTORE_2, ISTORE_3:
@@ -705,10 +725,12 @@ public class ByteCodeParser {
                     stack.push(new BinaryOperatorExpression(lineNumber, TYPE_LONG, expression1, "^", expression2, 11));
                     break;
                 case IINC:
-                    localVariable = localVariableMaker.getLocalVariable(code[++offset] & 255, offset);
+                    offset++;
+                    localVariable = localVariableMaker.getLocalVariable(operandIndex(instruction), offset);
                     // The offset of the expressions is the one of the index of the variable, as it always was
                     int variableIndexOffset = offset;
-                    count = (byte)(code[++offset] & 255);
+                    count = ((IINC) instruction).getIncrement();
+                    offset++;
                     offset += parseIINC(statements, stack, lineNumber, variableIndexOffset, localVariable, count, new FollowingCode(code, offset + 1, toOffset));
                     break;
                 case I2L:
@@ -822,26 +844,10 @@ public class ByteCodeParser {
                 case RET:
                     offset++; // Skip index
                     break;
-                case TABLESWITCH:
-                    offset = offset+4 & 0xFFFC; // Skip padding
-                    offset += 4; // Skip default offset
-
-                    int low = (code[offset++] & 255) << 24 | (code[offset++] & 255) << 16 | (code[offset++] & 255) << 8 |  code[offset++] & 255;
-                    int high = (code[offset++] & 255) << 24 | (code[offset++] & 255) << 16 | (code[offset++] & 255) << 8 |  code[offset++] & 255;
-
-                    offset += 4 * (high - low + 1) - 1;
-
-                    statements.add(new SwitchStatement(stack.pop(), new DefaultList<>(high - low + 2)));
-                    break;
-                case LOOKUPSWITCH:
-                    offset = offset+4 & 0xFFFC; // Skip padding
-                    offset += 4; // Skip default offset
-
-                    count = (code[offset++] & 255) << 24 | (code[offset++] & 255) << 16 | (code[offset++] & 255) << 8 |  code[offset++] & 255;
-
-                    offset += 8 * count - 1;
-
-                    statements.add(new SwitchStatement(stack.pop(), new DefaultList<>(count+1)));
+                case TABLESWITCH, LOOKUPSWITCH:
+                    offset += instruction.getLength() - 1;
+                    // One group for each case and one for the default
+                    statements.add(new SwitchStatement(stack.pop(), new DefaultList<>(((Select) instruction).getIndices().length + 1)));
                     break;
                 case IRETURN, LRETURN, FRETURN, DRETURN, ARETURN:
                     parseXRETURN(statements, stack, lineNumber);
@@ -854,19 +860,24 @@ public class ByteCodeParser {
                     }
                     break;
                 case GETSTATIC:
-                    parseGetStatic(stack, constants, lineNumber, (code[++offset] & 255) << 8 | code[++offset] & 255);
+                    parseGetStatic(stack, constants, lineNumber, operandIndex(instruction));
+                    offset += 2;
                     break;
                 case PUTSTATIC:
-                    parsePutStatic(statements, stack, constants, lineNumber, (code[++offset] & 255) << 8 | code[++offset] & 255);
+                    parsePutStatic(statements, stack, constants, lineNumber, operandIndex(instruction));
+                    offset += 2;
                     break;
                 case GETFIELD:
-                    parseGetField(stack, constants, lineNumber, (code[++offset] & 255) << 8 | code[++offset] & 255);
+                    parseGetField(stack, constants, lineNumber, operandIndex(instruction));
+                    offset += 2;
                     break;
                 case PUTFIELD:
-                    parsePutField(statements, stack, constants, lineNumber, (code[++offset] & 255) << 8 | code[++offset] & 255);
+                    parsePutField(statements, stack, constants, lineNumber, operandIndex(instruction));
+                    offset += 2;
                     break;
                 case INVOKEVIRTUAL, INVOKESPECIAL, INVOKESTATIC, INVOKEINTERFACE:
-                    constantMemberRef = constants.getConstant( (code[++offset] & 255) << 8 | code[++offset] & 255 );
+                    constantMemberRef = constants.getConstant(operandIndex(instruction));
+                    offset += 2;
                     typeName = constants.getConstantString(constantMemberRef.getClassIndex(), CONSTANT_Class);
                     ot = typeMaker.makeFromDescriptorOrInternalTypeName(typeName);
                     constantNameAndType = constants.getConstant(constantMemberRef.getNameAndTypeIndex());
@@ -950,19 +961,22 @@ public class ByteCodeParser {
                     }
                     break;
                 case INVOKEDYNAMIC:
-                    parseInvokeDynamic(statements, stack, constants, lineNumber, startOffset, (code[++offset] & 255) << 8 | code[++offset] & 255);
-                    offset += 2; // Skip 2 bytes
+                    parseInvokeDynamic(statements, stack, constants, lineNumber, startOffset, operandIndex(instruction));
+                    offset += 4; // The index and 2 bytes
                     break;
                 case NEW:
-                    typeName = constants.getConstantString((code[++offset] & 255) << 8 | code[++offset] & 255, CONSTANT_Class);
+                    typeName = constants.getConstantString(operandIndex(instruction), CONSTANT_Class);
+                    offset += 2;
                     stack.push(newNewExpression(lineNumber, typeName));
                     break;
                 case NEWARRAY:
-                    type1 = PrimitiveTypeUtil.getPrimitiveTypeFromTag( code[++offset] & 255 ).createType(1);
+                    type1 = PrimitiveTypeUtil.getPrimitiveTypeFromTag(((NEWARRAY) instruction).getTypecode()).createType(1);
+                    offset++;
                     stack.push(new NewArray(lineNumber, type1, stack.pop()));
                     break;
                 case ANEWARRAY:
-                    typeName = constants.getConstantString((code[++offset] & 255) << 8 | code[++offset] & 255, CONSTANT_Class);
+                    typeName = constants.getConstantString(operandIndex(instruction), CONSTANT_Class);
+                    offset += 2;
                     if (typeName.charAt(0) == '[') {
                         type1 = typeMaker.makeFromDescriptor(typeName);
                         type1 = type1.createType(type1.getDimension()+1);
@@ -985,7 +999,8 @@ public class ByteCodeParser {
                     statements.add(new ThrowStatement(stack.pop()));
                     break;
                 case CHECKCAST:
-                    typeName = constants.getConstantString((code[++offset] & 255) << 8 | code[++offset] & 255, CONSTANT_Class);
+                    typeName = constants.getConstantString(operandIndex(instruction), CONSTANT_Class);
+                    offset += 2;
                     type1 = typeMaker.makeFromDescriptorOrInternalTypeName(typeName);
                     expression1 = stack.peek();
                     boolean skipCast = false;
@@ -1047,7 +1062,8 @@ public class ByteCodeParser {
                     }
                     break;
                 case INSTANCEOF:
-                    typeName = constants.getConstantString((code[++offset] & 255) << 8 | code[++offset] & 255, CONSTANT_Class);
+                    typeName = constants.getConstantString(operandIndex(instruction), CONSTANT_Class);
+                    offset += 2;
                     type1 = typeMaker.makeFromDescriptorOrInternalTypeName(typeName);
                     if (type1 == null) {
                         type1 = PrimitiveTypeUtil.getPrimitiveTypeFromDescriptor(typeName);
@@ -1082,11 +1098,13 @@ public class ByteCodeParser {
                     statements.add(new ClassFileMonitorExitStatement(stack.pop()));
                     break;
                 case WIDE:
-                    opcode = code[++offset] & 255;
-                    i = (code[++offset] & 255) << 8 | code[++offset] & 255;
+                    opcode = instruction.getOpcode();
+                    i = operandIndex(instruction);
+                    offset += 3; // The widened opcode and the index of the variable
 
                     if (opcode == IINC) {
-                        count = (short)( (code[++offset] & 255) << 8 | code[++offset] & 255 );
+                        count = ((IINC) instruction).getIncrement();
+                        offset += 2;
                         // The reference points to the byte following the 'wide' opcode, as for a plain 'iinc'
                         offset += parseIINC(statements, stack, lineNumber, offset - 4, localVariableMaker.getLocalVariable(i, offset), count, new FollowingCode(code, offset + 1, toOffset));
                     } else {
@@ -1130,9 +1148,11 @@ public class ByteCodeParser {
                     }
                     break;
                 case MULTIANEWARRAY:
-                    typeName = constants.getConstantString((code[++offset] & 255) << 8 | code[++offset] & 255, CONSTANT_Class);
+                    typeName = constants.getConstantString(operandIndex(instruction), CONSTANT_Class);
+                    offset += 2;
                     type1 = typeMaker.makeFromDescriptor(typeName);
-                    i = code[++offset] & 255;
+                    offset++;
+                    i = ((MULTIANEWARRAY) instruction).getDimensions();
 
                     Expressions dimensions = new Expressions(i);
 
@@ -2648,17 +2668,10 @@ public class ByteCodeParser {
             return 0;
         }
 
-        int opcode = code[offset] & 255;
+        Instruction instruction = ByteCodeUtil.readInstruction(code, offset);
 
-        if (opcode == ILOAD) {
-            return offset + 1 < toOffset && (code[offset + 1] & 255) == variableIndex ? 2 : 0;
-        }
-        if (opcode == WIDE) {
-            // wide iload: the variable index takes two bytes
-            return offset + 3 < toOffset && (code[offset + 1] & 255) == ILOAD
-                    && ((code[offset + 2] & 255) << 8 | code[offset + 3] & 255) == variableIndex ? 4 : 0;
-        }
-        return opcode >= ILOAD_0 && opcode <= ILOAD_3 && opcode - ILOAD_0 == variableIndex ? 1 : 0;
+        // 'iload_<n>', 'iload' or 'wide iload', which has to end in the range
+        return instruction instanceof ILOAD load && load.getIndex() == variableIndex && offset + load.getLength() <= toOffset ? load.getLength() : 0;
     }
 
     private Expression newCompoundAssignmentExpression(int lineNumber, int offset, AbstractLocalVariable localVariable, int count) {
@@ -3200,7 +3213,7 @@ public class ByteCodeParser {
         }
 
         ConstantPool constants = method.getConstantPool();
-        ConstantCP constantMemberRef = constants.getConstant( (code[++offset] & 255) << 8 | code[++offset] & 255 );
+        ConstantCP constantMemberRef = constants.getConstant(ByteCodeUtil.operandIndex(code, offset));
         ConstantNameAndType constantNameAndType = constants.getConstant(constantMemberRef.getNameAndTypeIndex());
         String name = constants.getConstantString(constantNameAndType.getNameIndex(), CONSTANT_Utf8);
 
@@ -3241,15 +3254,8 @@ public class ByteCodeParser {
 
         Method method = cfg.getMethod();
         byte[] code = method.getCode().getCode();
-        int opcode = code[offset] & 255;
-
-        return switch (opcode) {
-            case ASTORE -> code[++offset] & 255;
-            case WIDE -> code[offset + 1] == (byte)ASTORE ? (code[offset + 2] & 255) << 8 | code[offset + 3] & 255 : -1;
-            case ASTORE_0, ASTORE_1, ASTORE_2, ASTORE_3 -> opcode - ASTORE_0;
-            case POP, POP2 -> -1;
-            default -> -1;
-        };
+        // 'astore_<n>', 'astore' or 'wide astore': the exception is popped otherwise
+        return ByteCodeUtil.readInstruction(code, offset) instanceof ASTORE store ? store.getIndex() : -1;
     }
 
     private static class MemberVisitor extends AbstractJavaSyntaxVisitor {

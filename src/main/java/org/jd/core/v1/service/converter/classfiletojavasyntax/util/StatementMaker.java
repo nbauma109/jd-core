@@ -93,6 +93,7 @@ import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Set;
 import java.util.function.Predicate;
+import static org.jd.core.v1.service.converter.classfiletojavasyntax.util.ByteCodeUtil.jumpTarget;
 import static org.apache.bcel.Const.ACC_SYNTHETIC;
 import static org.apache.bcel.Const.GOTO;
 import static org.apache.bcel.Const.MAJOR_1_7;
@@ -1118,13 +1119,13 @@ public class StatementMaker {
             return true;
         }
         // The normal exit can be the goto of a nested protected range, while the enclosing range also covers the nested catch handlers.
-        return jump + (short) ((code.getCode()[jump + 1] & 255) << 8 | code.getCode()[jump + 2] & 255) == tryBlock.getNext().getFromOffset()
+        return jumpTarget(code.getCode(), jump) == tryBlock.getNext().getFromOffset()
                 && Arrays.stream(code.getExceptionTable()).anyMatch(outer -> outer.getHandlerPC() == handlerOffset
                         && outer.getStartPC() <= entry.getStartPC() && entry.getEndPC() <= outer.getEndPC());
     }
 
     private static boolean jumpsOver(byte[] code, int jump, int offset) {
-        return jump >= 0 && jump + 2 < code.length && (code[jump] & 255) == GOTO && jump + (short) ((code[jump + 1] & 255) << 8 | code[jump + 2] & 255) > offset;
+        return jump >= 0 && jump + 2 < code.length && (code[jump] & 255) == GOTO && jumpTarget(code, jump) > offset;
     }
 
     protected void parseTry(WatchDog watchdog, BasicBlock basicBlock, Statements statements, Statements jumps, boolean jsr, boolean eclipse) {
@@ -1532,16 +1533,16 @@ public class StatementMaker {
         if (loopStartOffset < 0 || offset < 0 || offset + 2 >= code.length || (code[offset] & 0xFF) != GOTO) {
             return false;
         }
-        int delta = (short) (((code[offset + 1] & 0xFF) << 8) | (code[offset + 2] & 0xFF));
-        return delta < 0 && offset + delta == loopStartOffset;
+        int target = jumpTarget(code, offset);
+        return target < offset && target == loopStartOffset;
     }
 
     private static int forwardGotoTarget(byte[] code, int offset) {
         if (offset < 0 || offset + 2 >= code.length || (code[offset] & 0xFF) != GOTO) {
             return -1;
         }
-        int delta = (short) (((code[offset + 1] & 0xFF) << 8) | (code[offset + 2] & 0xFF));
-        return delta > 0 ? offset + delta : -1;
+        int target = jumpTarget(code, offset);
+        return target > offset ? target : -1;
     }
 
     protected void parseLoop(WatchDog watchdog, BasicBlock basicBlock, Statements statements, Statements jumps) {

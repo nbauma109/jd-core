@@ -19,6 +19,9 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 
+import static org.jd.core.v1.service.converter.classfiletojavasyntax.util.ByteCodeUtil.operandIndex;
+import static org.jd.core.v1.service.converter.classfiletojavasyntax.util.ByteCodeUtil.jumpTarget;
+
 /**
  * Recognizes the 'switch' on a string compiled by ECJ: a single 'switch' on the hash code, whose cases only compare the
  * string with their candidates and jump to the code of the matching one:
@@ -94,7 +97,7 @@ final class EcjStringSwitchDetector {
             int first = strings.size();
             int end = readComparisons(constants, code, offset, local, strings, targets);
 
-            if (end < 0 || !haveHashCode(strings.subList(first, strings.size()), values[j]) || (code[end] & 255) != Const.GOTO || end + (short) ((code[end + 1] & 255) << 8 | code[end + 2] & 255) != defaultOffset) {
+            if (end < 0 || !haveHashCode(strings.subList(first, strings.size()), values[j]) || (code[end] & 255) != Const.GOTO || jumpTarget(code, end) != defaultOffset) {
                 return null;
             }
 
@@ -167,14 +170,13 @@ final class EcjStringSwitchDetector {
         int next;
 
         if (ldc == Const.LDC) {
-            constantIndex = code[offset + 1] & 255;
             next = offset + 2;
         } else if (ldc == Const.LDC_W) {
-            constantIndex = (code[offset + 1] & 255) << 8 | code[offset + 2] & 255;
             next = offset + 3;
         } else {
             return -1;
         }
+        constantIndex = operandIndex(code, offset);
 
         // Another constant (e.g. a class) is not a string
         if (!(constantAt(constants, constantIndex) instanceof ConstantString)) {
@@ -182,13 +184,13 @@ final class EcjStringSwitchDetector {
         }
 
         if ((code[next] & 255) != Const.INVOKEVIRTUAL
-         || !isMethod(constants, (code[next + 1] & 255) << 8 | code[next + 2] & 255, "java/lang/String", "equals", "(Ljava/lang/Object;)Z")
+         || !isMethod(constants, operandIndex(code, next), "java/lang/String", "equals", "(Ljava/lang/Object;)Z")
          || (code[next + 3] & 255) != Const.IFNE) {
             return -1;
         }
 
         strings.add(constants.getConstantString(constantIndex, Const.CONSTANT_String));
-        targets.add(next + 3 + (short) ((code[next + 4] & 255) << 8 | code[next + 5] & 255));
+        targets.add(jumpTarget(code, next + 3));
         return next + 6;
     }
 
@@ -200,12 +202,12 @@ final class EcjStringSwitchDetector {
     private static int searchHashCodeReceiver(ConstantPool constants, byte[] code, int switchStart) {
         // dup; astore T; invokevirtual String.hashCode()
         if (switchStart < 5 || (code[switchStart - 3] & 255) != Const.INVOKEVIRTUAL
-         || !isMethod(constants, (code[switchStart - 2] & 255) << 8 | code[switchStart - 1] & 255, "java/lang/String", "hashCode", "()I")) {
+         || !isMethod(constants, operandIndex(code, switchStart - 3), "java/lang/String", "hashCode", "()I")) {
             return -1;
         }
 
         if (switchStart >= 6 && (code[switchStart - 5] & 255) == Const.ASTORE && (code[switchStart - 6] & 255) == Const.DUP) {
-            return code[switchStart - 4] & 255;
+            return operandIndex(code, switchStart - 5);
         }
 
         int store = code[switchStart - 4] & 255;
@@ -221,7 +223,7 @@ final class EcjStringSwitchDetector {
         int opcode = code[offset] & 255;
 
         if (opcode == Const.ALOAD) {
-            return (code[offset + 1] & 255) == local;
+            return operandIndex(code, offset) == local;
         }
 
         return local <= 3 && opcode == Const.ALOAD_0 + local;

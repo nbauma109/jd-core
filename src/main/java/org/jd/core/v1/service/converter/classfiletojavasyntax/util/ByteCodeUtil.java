@@ -220,7 +220,9 @@ public final class ByteCodeUtil {
         int depth = 0;
         boolean previousWide = false;
 
-        for (int offset=bb.getFromOffset(), toOffset=bb.getToOffset(); offset<toOffset; offset++) {
+        int offset = bb.getFromOffset();
+
+        while (offset < bb.getToOffset()) {
             final Instruction instruction = readInstruction(code, offset);
             // A 'wide' instruction is decoded as the instruction which it widens
             final int opcode = instruction.getOpcode();
@@ -316,7 +318,7 @@ public final class ByteCodeUtil {
                     break;
             }
             previousWide = wide;
-            offset += instruction.getLength() - 1;
+            offset += instruction.getLength();
         }
 
         return depth;
@@ -355,7 +357,9 @@ public final class ByteCodeUtil {
         int minDepth = 0;
         boolean previousWide = false;
 
-        for (int offset=bb.getFromOffset(), toOffset=bb.getToOffset(); offset<toOffset; offset++) {
+        int offset = bb.getFromOffset();
+
+        while (offset < bb.getToOffset()) {
             final Instruction instruction = readInstruction(code, offset);
             // A 'wide' instruction is decoded as the instruction which it widens
             final int opcode = instruction.getOpcode();
@@ -528,7 +532,7 @@ public final class ByteCodeUtil {
                     break;
             }
             previousWide = wide;
-            offset += instruction.getLength() - 1;
+            offset += instruction.getLength();
         }
 
         return minDepth;

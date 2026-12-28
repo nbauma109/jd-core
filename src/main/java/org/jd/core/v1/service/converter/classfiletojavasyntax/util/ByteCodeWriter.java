@@ -27,10 +27,18 @@ import org.apache.bcel.classfile.LocalVariable;
 import org.apache.bcel.classfile.LocalVariableTable;
 import org.apache.bcel.classfile.LocalVariableTypeTable;
 import org.apache.bcel.classfile.Method;
+import org.apache.bcel.generic.BranchInstruction;
+import org.apache.bcel.generic.ConstantPushInstruction;
+import org.apache.bcel.generic.IINC;
+import org.apache.bcel.generic.Instruction;
+import org.apache.bcel.generic.MULTIANEWARRAY;
+import org.apache.bcel.generic.NEWARRAY;
+import org.apache.bcel.generic.Select;
 
 import java.util.Optional;
 import java.util.stream.Stream;
 
+import static org.jd.core.v1.service.converter.classfiletojavasyntax.util.ByteCodeUtil.operandIndex;
 import static org.apache.bcel.Const.ALOAD;
 import static org.apache.bcel.Const.ANEWARRAY;
 import static org.apache.bcel.Const.ASTORE;
@@ -224,67 +232,50 @@ public class ByteCodeWriter {
     protected void writeByteCode(String linePrefix, StringBuilder sb, ConstantPool constants, byte[] code, int fromOffset, int toOffset) {
         for (int offset=fromOffset; offset<toOffset; offset++) {
             int opcode = code[offset] & 255;
+            // The operands are the ones of the instruction which BCEL decodes, for a 'wide' one too
+            Instruction instruction = ByteCodeUtil.readInstruction(code, offset);
 
             sb.append(linePrefix).append("  ").append(offset).append(": ").append(OPCODE_NAMES[opcode]);
 
             switch (opcode) {
                 case BIPUSH:
-                    sb.append(" #").append((byte) (code[++offset] & 255));
+                    sb.append(" #").append(((ConstantPushInstruction) instruction).getValue());
                     break;
                 case SIPUSH:
-                    sb.append(" #").append((short)((code[++offset] & 255) << 8 | code[++offset] & 255));
+                    sb.append(" #").append(((ConstantPushInstruction) instruction).getValue());
                     break;
                 case LDC:
-                    writeLDC(sb, constants, constants.getConstant(code[++offset] & 255));
+                    writeLDC(sb, constants, constants.getConstant(operandIndex(instruction)));
                     break;
                 case LDC_W, LDC2_W:
-                    writeLDC(sb, constants, constants.getConstant((code[++offset] & 255) << 8 | code[++offset] & 255));
+                    writeLDC(sb, constants, constants.getConstant(operandIndex(instruction)));
                     break;
                 case ILOAD, LLOAD, FLOAD, DLOAD, ALOAD,
                      ISTORE, LSTORE, FSTORE, DSTORE, ASTORE,
                      RET:
-                    sb.append(" #").append(code[++offset] & 255);
+                    sb.append(" #").append(operandIndex(instruction));
                     break;
                 case IINC:
-                    sb.append(" #").append(code[++offset] & 255).append(", ").append((byte)(code[++offset] & 255));
+                    sb.append(" #").append(operandIndex(instruction)).append(", ").append(((IINC) instruction).getIncrement());
                     break;
                 case IFEQ, IFNE, IFLT, IFGE, IFGT, IFLE,
                      IF_ICMPEQ, IF_ICMPNE, IF_ICMPLT, IF_ICMPGE, IF_ICMPGT, IF_ICMPLE, IF_ACMPEQ, IF_ACMPNE,
                      GOTO, JSR:
-                    sb.append(" -> ").append(offset + (short)((code[++offset] & 255) << 8 | code[++offset] & 255));
+                    sb.append(" -> ").append(offset + ((BranchInstruction) instruction).getIndex());
                     break;
-                case TABLESWITCH:
-                    // Skip padding
-                    int i = offset + 4 & 0xFFFC;
+                case TABLESWITCH, LOOKUPSWITCH:
+                    Select select = (Select) instruction;
+                    int[] matches = select.getMatchs();
+                    int[] deltas = select.getIndices();
 
-                    sb.append(" default").append(" -> ").append(offset + ((code[i++] & 255) << 24 | (code[i++] & 255) << 16 | (code[i++] & 255) << 8 | code[i++] & 255));
+                    sb.append(" default").append(" -> ").append(offset + select.getIndex());
 
-                    int low = (code[i++] & 255) << 24 | (code[i++] & 255) << 16 | (code[i++] & 255) << 8 | code[i++] & 255;
-                    int high = (code[i++] & 255) << 24 | (code[i++] & 255) << 16 | (code[i++] & 255) << 8 | code[i++] & 255;
-
-                    for (int value = low; value <= high; value++) {
-                        sb.append(", ").append(value).append(" -> ").append(offset + ((code[i++] & 255) << 24 | (code[i++] & 255) << 16 | (code[i++] & 255) << 8 | code[i++] & 255));
+                    for (int k = 0; k < matches.length; k++) {
+                        sb.append(", ").append(matches[k]).append(" -> ").append(offset + deltas[k]);
                     }
-
-                    offset = i - 1;
-                    break;
-                case LOOKUPSWITCH:
-                    // Skip padding
-                    i = offset + 4 & 0xFFFC;
-
-                    sb.append(" default").append(" -> ").append(offset + ((code[i++] & 255) << 24 | (code[i++] & 255) << 16 | (code[i++] & 255) << 8 | code[i++] & 255));
-
-                    int npairs = (code[i++] & 255) << 24 | (code[i++] & 255) << 16 | (code[i++] & 255) << 8 | code[i++] & 255;
-
-                    for (int k = 0; k < npairs; k++) {
-                        sb.append(", ").append((code[i++] & 255) << 24 | (code[i++] & 255) << 16 | (code[i++] & 255) << 8 | code[i++] & 255);
-                        sb.append(" -> ").append(offset + ((code[i++] & 255) << 24 | (code[i++] & 255) << 16 | (code[i++] & 255) << 8 | code[i++] & 255));
-                    }
-
-                    offset = i - 1;
                     break;
                 case GETSTATIC, PUTSTATIC:
-                    ConstantCP constantMemberRef = constants.getConstant((code[++offset] & 255) << 8 | code[++offset] & 255);
+                    ConstantCP constantMemberRef = constants.getConstant(operandIndex(instruction));
                     String typeName = constants.getConstantString(constantMemberRef.getClassIndex(), Const.CONSTANT_Class);
                     ConstantNameAndType constantNameAndType = constants.getConstant(constantMemberRef.getNameAndTypeIndex());
                     String name = constants.getConstantString(constantNameAndType.getNameIndex(), Const.CONSTANT_Utf8);
@@ -293,7 +284,7 @@ public class ByteCodeWriter {
                     sb.append(" ").append(typeName).append('.').append(name).append(" : ").append(descriptor);
                     break;
                 case GETFIELD, PUTFIELD, INVOKEVIRTUAL, INVOKESPECIAL, INVOKESTATIC:
-                    constantMemberRef = constants.getConstant((code[++offset] & 255) << 8 | code[++offset] & 255);
+                    constantMemberRef = constants.getConstant(operandIndex(instruction));
                     constantNameAndType = constants.getConstant(constantMemberRef.getNameAndTypeIndex());
                     name = constants.getConstantString(constantNameAndType.getNameIndex(), Const.CONSTANT_Utf8);
                     descriptor = constants.getConstantString(constantNameAndType.getSignatureIndex(), Const.CONSTANT_Utf8);
@@ -301,21 +292,19 @@ public class ByteCodeWriter {
                     sb.append(" ").append(name).append(" : ").append(descriptor);
                     break;
                 case INVOKEINTERFACE, INVOKEDYNAMIC:
-                    constantMemberRef = constants.getConstant((code[++offset] & 255) << 8 | code[++offset] & 255);
+                    constantMemberRef = constants.getConstant(operandIndex(instruction));
                     constantNameAndType = constants.getConstant(constantMemberRef.getNameAndTypeIndex());
                     name = constants.getConstantString(constantNameAndType.getNameIndex(), Const.CONSTANT_Utf8);
                     descriptor = constants.getConstantString(constantNameAndType.getSignatureIndex(), Const.CONSTANT_Utf8);
 
                     sb.append(" ").append(name).append(" : ").append(descriptor);
-
-                    offset += 2; // Skip 2 bytes
                     break;
                 case NEW, ANEWARRAY, CHECKCAST, INSTANCEOF:
-                    typeName = constants.getConstantString((code[++offset] & 255) << 8 | code[++offset] & 255, Const.CONSTANT_Class);
+                    typeName = constants.getConstantString(operandIndex(instruction), Const.CONSTANT_Class);
                     sb.append(" ").append(typeName);
                     break;
                 case NEWARRAY:
-                    switch (code[++offset] & 255) {
+                    switch (((NEWARRAY) instruction).getTypecode()) {
                         case T_BOOLEAN:
                             sb.append(" boolean");
                             break;
@@ -343,61 +332,62 @@ public class ByteCodeWriter {
                     }
                     break;
                 case WIDE:
-                    opcode = code[++offset] & 255;
-                    i = (code[++offset] & 255) << 8 | code[++offset] & 255;
+                    opcode = instruction.getOpcode();
+                    int index = operandIndex(instruction);
 
                     if (opcode == IINC) {
-                        sb.append(" iinc #").append(i).append(' ').append((short)((code[++offset] & 255) << 8 | code[++offset] & 255));
+                        sb.append(" iinc #").append(index).append(' ').append(((IINC) instruction).getIncrement());
                     } else {
                         switch (opcode) {
                             case ILOAD:
-                                sb.append(" iload #").append(i);
+                                sb.append(" iload #").append(index);
                                 break;
                             case LLOAD:
-                                sb.append(" lload #").append(i);
+                                sb.append(" lload #").append(index);
                                 break;
                             case FLOAD:
-                                sb.append(" fload #").append(i);
+                                sb.append(" fload #").append(index);
                                 break;
                             case DLOAD:
-                                sb.append(" dload #").append(i);
+                                sb.append(" dload #").append(index);
                                 break;
                             case ALOAD:
-                                sb.append(" aload #").append(i);
+                                sb.append(" aload #").append(index);
                                 break;
                             case ISTORE:
-                                sb.append(" istore #").append(i);
+                                sb.append(" istore #").append(index);
                                 break;
                             case LSTORE:
-                                sb.append(" lstore #").append(i);
+                                sb.append(" lstore #").append(index);
                                 break;
                             case FSTORE:
-                                sb.append(" fstore #").append(i);
+                                sb.append(" fstore #").append(index);
                                 break;
                             case DSTORE:
-                                sb.append(" dstore #").append(i);
+                                sb.append(" dstore #").append(index);
                                 break;
                             case ASTORE:
-                                sb.append(" astore #").append(i);
+                                sb.append(" astore #").append(index);
                                 break;
                             case RET:
-                                sb.append(" ret #").append(i);
+                                sb.append(" ret #").append(index);
                                 break;
                         }
                     }
                     break;
                 case MULTIANEWARRAY:
-                    typeName = constants.getConstantString((code[++offset] & 255) << 8 | code[++offset] & 255, Const.CONSTANT_Class);
-                    sb.append(typeName).append(' ').append(code[++offset] & 255);
+                    typeName = constants.getConstantString(operandIndex(instruction), Const.CONSTANT_Class);
+                    sb.append(typeName).append(' ').append(((MULTIANEWARRAY) instruction).getDimensions());
                     break;
                 case IFNULL, IFNONNULL:
-                    sb.append(" -> ").append(offset + (short)((code[++offset] & 255) << 8 | code[++offset] & 255));
+                    sb.append(" -> ").append(offset + ((BranchInstruction) instruction).getIndex());
                     break;
                 case GOTO_W, JSR_W:
-                    sb.append(" -> ").append(offset + ((code[++offset] & 255) << 24 | (code[++offset] & 255) << 16 | (code[++offset] & 255) << 8 | code[++offset] & 255));
+                    sb.append(" -> ").append(offset + ((BranchInstruction) instruction).getIndex());
                     break;
             }
 
+            offset += instruction.getLength() - 1;
             sb.append('\n');
         }
     }

@@ -13,13 +13,51 @@ import org.apache.bcel.classfile.ConstantCP;
 import org.apache.bcel.classfile.ConstantNameAndType;
 import org.apache.bcel.classfile.ConstantPool;
 import org.apache.bcel.classfile.Method;
+import org.apache.bcel.generic.BranchInstruction;
+import org.apache.bcel.generic.GotoInstruction;
+import org.apache.bcel.generic.IfInstruction;
+import org.apache.bcel.generic.IndexedInstruction;
+import org.apache.bcel.generic.Instruction;
+import org.apache.bcel.generic.InstructionFactory;
+import org.apache.bcel.generic.MULTIANEWARRAY;
+import org.apache.bcel.generic.Type;
+import org.apache.bcel.util.ByteSequence;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.model.cfg.BasicBlock;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
 
 import static org.apache.bcel.Const.*;
 
 public final class ByteCodeUtil {
 
     private ByteCodeUtil() {
+    }
+
+    /** @return the instruction which starts at the offset, decoded by BCEL: a 'wide' one is the instruction which it widens */
+    public static Instruction readInstruction(final byte[] code, final int offset) {
+        try (ByteSequence sequence = new ByteSequence(code)) {
+            // The padding of a switch depends on the offset in the method: the sequence starts with the first byte of the code
+            sequence.skipBytes(offset);
+            return Instruction.readInstruction(sequence);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    /** @return the index of the local variable or of the constant which is the operand of the instruction at the offset */
+    public static int operandIndex(final byte[] code, final int offset) {
+        return operandIndex(readInstruction(code, offset));
+    }
+
+    /** @return the index of the local variable or of the constant which is the operand of the instruction */
+    static int operandIndex(final Instruction instruction) {
+        return ((IndexedInstruction) instruction).getIndex();
+    }
+
+    /** @return the offset where the branch at the offset jumps to, the default one for a switch */
+    public static int jumpTarget(final byte[] code, final int offset) {
+        return offset + ((BranchInstruction) readInstruction(code, offset)).getIndex();
     }
 
     public static boolean isStoreOpcode(int opcode) {
@@ -65,15 +103,8 @@ public final class ByteCodeUtil {
             return false;
         }
 
-        int opcode = code[fromOffset] & 0xFF;
-
-        if (opcode == Const.WIDE) {
-            final int nextOffset = fromOffset + 1;
-            if (nextOffset >= code.length) {
-                return false;
-            }
-            opcode = code[nextOffset] & 0xFF;
-        }
+        // A 'wide' instruction is decoded as the instruction which it widens
+        final int opcode = readInstruction(code, fromOffset).getOpcode();
 
         // The value of the switch is consumed by the join, for example it is the argument of a call
         return isSwitchExpressionJoinOpcode(opcode) || getMinDepth(basicBlock) < 0;
@@ -89,9 +120,7 @@ public final class ByteCodeUtil {
         }
 
         for (; offset<toOffset; offset++) {
-            final int opcode = code[offset] & 255;
-
-            offset = computeNextOffset(code, offset, opcode);
+            offset = computeNextOffset(code, offset);
         }
 
         if (offset <= maxOffset) {
@@ -122,11 +151,9 @@ public final class ByteCodeUtil {
         int lastOffset = offset;
 
         for (; offset<toOffset; offset++) {
-            final int opcode = code[offset] & 255;
-
             lastOffset = offset;
 
-            offset = computeNextOffset(code, offset, opcode);
+            offset = computeNextOffset(code, offset);
         }
 
         return lastOffset;
@@ -144,11 +171,9 @@ public final class ByteCodeUtil {
         int lastOffset = offset;
 
         for (; offset<toOffset; offset++) {
-            final int opcode = code[offset] & 255;
-
             lastOffset = offset;
 
-            offset = computeNextOffset(code, offset, opcode);
+            offset = computeNextOffset(code, offset);
         }
 
         code[lastOffset] = (byte) getOppositeOpCode(code[lastOffset] & 255);
@@ -159,93 +184,25 @@ public final class ByteCodeUtil {
     }
 
     static int getOppositeOpCode(final int opCode) {
-        return switch(opCode) {
-            case IFNONNULL -> IFNULL;
-            case IFNULL -> IFNONNULL;
-            case IF_ACMPEQ -> IF_ACMPNE;
-            case IF_ACMPNE -> IF_ACMPEQ;
-            case IF_ICMPEQ -> IF_ICMPNE;
-            case IF_ICMPNE -> IF_ICMPEQ;
-            case IF_ICMPGE -> IF_ICMPLT;
-            case IF_ICMPLT -> IF_ICMPGE;
-            case IF_ICMPLE -> IF_ICMPGT;
-            case IF_ICMPGT -> IF_ICMPLE;
-            case IFEQ -> IFNE;
-            case IFNE -> IFEQ;
-            case IFGE -> IFLT;
-            case IFLT -> IFGE;
-            case IFLE -> IFGT;
-            case IFGT -> IFLE;
-            default -> throw new IllegalArgumentException("Unexpected opCode " + Const.getOpcodeName(opCode));
-        };
+        if (InstructionFactory.createBranchInstruction((short) opCode, null) instanceof IfInstruction condition) {
+            return condition.negate().getOpcode();
+        }
+        throw new IllegalArgumentException("Unexpected opCode " + Const.getOpcodeName(opCode));
     }
 
-    static int computeNextOffset(final byte[] code, int offset, int opcode) {
-        switch (opcode) {
-            case BIPUSH, LDC,
-                 ILOAD, LLOAD, FLOAD, DLOAD, ALOAD,
-                 ISTORE, LSTORE, FSTORE, DSTORE, ASTORE,
-                 RET,
-                 NEWARRAY:
-                offset++;
-                break;
-            case SIPUSH, LDC_W, LDC2_W, IINC, GETSTATIC, PUTSTATIC, NEW, GETFIELD, PUTFIELD, INVOKEVIRTUAL, INVOKESPECIAL, INVOKESTATIC, ANEWARRAY, CHECKCAST, INSTANCEOF:
-                offset += 2;
-                break;
-            case IFEQ, IFNE, IFLT, IFGE, IFGT, IFLE, IF_ICMPEQ, IF_ICMPNE, IF_ICMPLT, IF_ICMPGE, IF_ICMPGT, IF_ICMPLE, IF_ACMPEQ, IF_ACMPNE, GOTO, IFNULL, IFNONNULL:
-                int deltaOffset = (short)((code[++offset] & 255) << 8 | code[++offset] & 255);
+    /** @return the offset of the last byte of the instruction, or of the byte before its target for a forward 'goto' or condition */
+    static int computeNextOffset(final byte[] code, final int offset) {
+        final Instruction instruction = readInstruction(code, offset);
 
-                if (deltaOffset > 0) {
-                    offset += deltaOffset - 2 - 1;
-                }
-                break;
-            case GOTO_W:
-                deltaOffset = (code[++offset] & 255) << 24 | (code[++offset] & 255) << 16 | (code[++offset] & 255) << 8 | code[++offset] & 255;
+        if (instruction instanceof GotoInstruction || instruction instanceof IfInstruction) {
+            final int delta = ((BranchInstruction) instruction).getIndex();
 
-                if (deltaOffset > 0) {
-                    offset += deltaOffset - 4 - 1;
-                }
-                break;
-            case JSR:
-                offset += 2;
-                break;
-            case MULTIANEWARRAY:
-                offset += 3;
-                break;
-            case INVOKEINTERFACE, INVOKEDYNAMIC:
-                offset += 4;
-                break;
-            case JSR_W:
-                offset += 4;
-                break;
-            case TABLESWITCH:
-                offset = offset + 4 & 0xFFFC; // Skip padding
-                offset += 4; // Skip default offset
-
-                final int low = (code[offset++] & 255) << 24 | (code[offset++] & 255) << 16 | (code[offset++] & 255) << 8 | code[offset++] & 255;
-                final int high = (code[offset++] & 255) << 24 | (code[offset++] & 255) << 16 | (code[offset++] & 255) << 8 | code[offset++] & 255;
-
-                offset += 4 * (high - low + 1) - 1;
-                break;
-            case LOOKUPSWITCH:
-                offset = offset + 4 & 0xFFFC; // Skip padding
-                offset += 4; // Skip default offset
-
-                final int count = (code[offset++] & 255) << 24 | (code[offset++] & 255) << 16 | (code[offset++] & 255) << 8 | code[offset++] & 255;
-
-                offset += 8 * count - 1;
-                break;
-            case WIDE:
-                opcode = code[++offset] & 255;
-
-                if (opcode == IINC) {
-                    offset += 4;
-                } else {
-                    offset += 2;
-                }
-                break;
+            if (delta > 0) {
+                // The instructions which the branch jumps over are not read
+                return offset + delta - 1;
+            }
         }
-        return offset;
+        return offset + instruction.getLength() - 1;
     }
 
     public static int evalStackDepth(final BasicBlock bb) {
@@ -264,7 +221,9 @@ public final class ByteCodeUtil {
         boolean previousWide = false;
 
         for (int offset=bb.getFromOffset(), toOffset=bb.getToOffset(); offset<toOffset; offset++) {
-            int opcode = code[offset] & 255;
+            final Instruction instruction = readInstruction(code, offset);
+            // A 'wide' instruction is decoded as the instruction which it widens
+            final int opcode = instruction.getOpcode();
             boolean wide = isWideResult(opcode);
 
             switch (opcode) {
@@ -276,20 +235,15 @@ public final class ByteCodeUtil {
                      FLOAD_0, FLOAD_1, FLOAD_2, FLOAD_3,
                      DLOAD_0, DLOAD_1, DLOAD_2, DLOAD_3,
                      ALOAD_0, ALOAD_1, ALOAD_2, ALOAD_3,
-                     DUP, DUP_X1, DUP_X2:
-                    depth++;
-                    break;
-                case BIPUSH, LDC,
-                     ILOAD, LLOAD, FLOAD, DLOAD, ALOAD:
-                    offset++;
-                    depth++;
-                    break;
-                case SIPUSH,
+                     DUP, DUP_X1, DUP_X2,
+                     BIPUSH, LDC,
+                     ILOAD, LLOAD, FLOAD, DLOAD, ALOAD,
+                     SIPUSH,
                      LDC_W, LDC2_W,
                      JSR,
                      GETSTATIC,
-                     NEW:
-                    offset += 2;
+                     NEW,
+                     JSR_W:
                     depth++;
                     break;
                 case IALOAD, LALOAD, FALOAD, DALOAD, AALOAD, BALOAD, CALOAD, SALOAD,
@@ -312,17 +266,12 @@ public final class ByteCodeUtil {
                      IXOR, LXOR,
                      LCMP, FCMPL, FCMPG, DCMPL, DCMPG,
                      IRETURN, LRETURN, FRETURN, DRETURN, ARETURN,
-                     MONITORENTER, MONITOREXIT:
-                    depth--;
-                    break;
-                case IFEQ, IFNE, IFLT, IFGE, IFGT, IFLE,
+                     MONITORENTER, MONITOREXIT,
+                     IFEQ, IFNE, IFLT, IFGE, IFGT, IFLE,
                      PUTSTATIC,
-                     IFNULL, IFNONNULL:
-                    offset += 2;
-                    depth--;
-                    break;
-                case ISTORE, LSTORE, FSTORE, DSTORE, ASTORE:
-                    offset++;
+                     IFNULL, IFNONNULL,
+                     ISTORE, LSTORE, FSTORE, DSTORE, ASTORE,
+                     TABLESWITCH, LOOKUPSWITCH:
                     depth--;
                     break;
                 case IASTORE, LASTORE, FASTORE, DASTORE, AASTORE, BASTORE, CASTORE, SASTORE:
@@ -331,47 +280,16 @@ public final class ByteCodeUtil {
                 case DUP2, DUP2_X1, DUP2_X2:
                     depth += 2;
                     break;
-                case IINC,
-                     GOTO,
-                     GETFIELD,
-                     ANEWARRAY,
-                     CHECKCAST,
-                     INSTANCEOF:
-                    offset += 2;
-                    break;
                 case IF_ICMPEQ, IF_ICMPNE, IF_ICMPLT, IF_ICMPGE, IF_ICMPGT, IF_ICMPLE, IF_ACMPEQ, IF_ACMPNE,
                      PUTFIELD:
-                    offset += 2;
                     depth -= 2;
                     break;
                 case POP2:
                     depth -= previousWide ? 1 : 2;
                     break;
-                case RET,
-                     NEWARRAY:
-                    offset++;
-                    break;
-                case TABLESWITCH:
-                    offset = offset + 4 & 0xFFFC; // Skip padding
-                    offset += 4; // Skip default offset
-
-                    final int low = (code[offset++] & 255) << 24 | (code[offset++] & 255) << 16 | (code[offset++] & 255) << 8 | code[offset++] & 255;
-                    final int high = (code[offset++] & 255) << 24 | (code[offset++] & 255) << 16 | (code[offset++] & 255) << 8 | code[offset++] & 255;
-
-                    offset += 4 * (high - low + 1) - 1;
-                    depth--;
-                    break;
-                case LOOKUPSWITCH:
-                    offset = offset + 4 & 0xFFFC; // Skip padding
-                    offset += 4; // Skip default offset
-
-                    final int count = (code[offset++] & 255) << 24 | (code[offset++] & 255) << 16 | (code[offset++] & 255) << 8 | code[offset++] & 255;
-
-                    offset += 8 * count - 1;
-                    depth--;
-                    break;
-                case INVOKEVIRTUAL, INVOKESPECIAL:
-                    constantMemberRef = constants.getConstant((code[++offset] & 255) << 8 | code[++offset] & 255);
+                case INVOKEVIRTUAL, INVOKESPECIAL,
+                     INVOKEINTERFACE:
+                    constantMemberRef = constants.getConstant(((IndexedInstruction) instruction).getIndex());
                     constantNameAndType = constants.getConstant(constantMemberRef.getNameAndTypeIndex());
                     descriptor = constants.getConstantString(constantNameAndType.getSignatureIndex(), CONSTANT_Utf8);
                     depth -= 1 + countMethodParameters(descriptor);
@@ -381,8 +299,9 @@ public final class ByteCodeUtil {
                         wide = returnsWide(descriptor);
                     }
                     break;
-                case INVOKESTATIC:
-                    constantMemberRef = constants.getConstant((code[++offset] & 255) << 8 | code[++offset] & 255);
+                case INVOKESTATIC,
+                     INVOKEDYNAMIC:
+                    constantMemberRef = constants.getConstant(((IndexedInstruction) instruction).getIndex());
                     constantNameAndType = constants.getConstant(constantMemberRef.getNameAndTypeIndex());
                     descriptor = constants.getConstantString(constantNameAndType.getSignatureIndex(), CONSTANT_Utf8);
                     depth -= countMethodParameters(descriptor);
@@ -390,65 +309,14 @@ public final class ByteCodeUtil {
                     if (descriptor.charAt(descriptor.length()-1) != 'V') {
                         depth++;
                         wide = returnsWide(descriptor);
-                    }
-                    break;
-                case INVOKEINTERFACE:
-                    constantMemberRef = constants.getConstant((code[++offset] & 255) << 8 | code[++offset] & 255);
-                    constantNameAndType = constants.getConstant(constantMemberRef.getNameAndTypeIndex());
-                    descriptor = constants.getConstantString(constantNameAndType.getSignatureIndex(), CONSTANT_Utf8);
-                    depth -= 1 + countMethodParameters(descriptor);
-                    offset += 2; // Skip 'count' and one byte
-
-                    if (descriptor.charAt(descriptor.length()-1) != 'V') {
-                        depth++;
-                        wide = returnsWide(descriptor);
-                    }
-                    break;
-                case INVOKEDYNAMIC:
-                    constantMemberRef = constants.getConstant((code[++offset] & 255) << 8 | code[++offset] & 255);
-                    constantNameAndType = constants.getConstant(constantMemberRef.getNameAndTypeIndex());
-                    descriptor = constants.getConstantString(constantNameAndType.getSignatureIndex(), CONSTANT_Utf8);
-                    depth -= countMethodParameters(descriptor);
-                    offset += 2; // Skip 2 bytes
-
-                    if (descriptor.charAt(descriptor.length()-1) != 'V') {
-                        depth++;
-                        wide = returnsWide(descriptor);
-                    }
-                    break;
-                case WIDE:
-                    opcode = code[++offset] & 255;
-
-                    if (opcode == IINC) {
-                        offset += 4;
-                    } else {
-                        offset += 2;
-
-                        switch (opcode) {
-                            case ILOAD, LLOAD, FLOAD, DLOAD, ALOAD:
-                                depth++;
-                                break;
-                            case ISTORE, LSTORE, FSTORE, DSTORE, ASTORE:
-                                depth--;
-                                break;
-                            case RET:
-                                break;
-                        }
                     }
                     break;
                 case MULTIANEWARRAY:
-                    offset += 3;
-                    depth += 1 - (code[offset] & 255);
-                    break;
-                case JSR_W:
-                    offset += 4;
-                    depth++;
-                    // intended fall through
-                case GOTO_W:
-                    offset += 4;
+                    depth += 1 - ((MULTIANEWARRAY) instruction).getDimensions();
                     break;
             }
             previousWide = wide;
+            offset += instruction.getLength() - 1;
         }
 
         return depth;
@@ -468,12 +336,8 @@ public final class ByteCodeUtil {
     }
 
     private static boolean returnsWide(String descriptor) {
-        int length = descriptor.length();
-        char last = descriptor.charAt(length - 1);
-
-        return (last == 'J' || last == 'D') && descriptor.charAt(length - 2) != '[';
+        return Type.getReturnType(descriptor).getSize() == 2;
     }
-
 
     public static int getMinDepth(final BasicBlock bb) {
         final Method method = bb.getControlFlowGraph().getMethod();
@@ -492,7 +356,9 @@ public final class ByteCodeUtil {
         boolean previousWide = false;
 
         for (int offset=bb.getFromOffset(), toOffset=bb.getToOffset(); offset<toOffset; offset++) {
-            int opcode = code[offset] & 255;
+            final Instruction instruction = readInstruction(code, offset);
+            // A 'wide' instruction is decoded as the instruction which it widens
+            final int opcode = instruction.getOpcode();
             boolean wide = isWideResult(opcode);
 
             switch (opcode) {
@@ -503,7 +369,15 @@ public final class ByteCodeUtil {
                      LLOAD_0, LLOAD_1, LLOAD_2, LLOAD_3,
                      FLOAD_0, FLOAD_1, FLOAD_2, FLOAD_3,
                      DLOAD_0, DLOAD_1, DLOAD_2, DLOAD_3,
-                     ALOAD_0, ALOAD_1, ALOAD_2, ALOAD_3:
+                     ALOAD_0, ALOAD_1, ALOAD_2, ALOAD_3,
+                     BIPUSH, LDC,
+                     ILOAD, LLOAD, FLOAD, DLOAD, ALOAD,
+                     SIPUSH,
+                     LDC_W, LDC2_W,
+                     JSR,
+                     GETSTATIC,
+                     NEW,
+                     JSR_W:
                     depth++;
                     break;
                 case DUP:
@@ -526,19 +400,6 @@ public final class ByteCodeUtil {
                         minDepth = depth;
                     }
                     depth += 4;
-                    break;
-                case BIPUSH, LDC,
-                     ILOAD, LLOAD, FLOAD, DLOAD, ALOAD:
-                    offset++;
-                    depth++;
-                    break;
-                case SIPUSH,
-                     LDC_W, LDC2_W,
-                     JSR,
-                     GETSTATIC,
-                     NEW:
-                    offset += 2;
-                    depth++;
                     break;
                 case IALOAD, LALOAD, FALOAD, DALOAD, AALOAD, BALOAD, CALOAD, SALOAD,
                      IADD, LADD, FADD, DADD,
@@ -566,23 +427,12 @@ public final class ByteCodeUtil {
                      ASTORE_0, ASTORE_1, ASTORE_2, ASTORE_3,
                      POP,
                      IRETURN, LRETURN, FRETURN, DRETURN, ARETURN,
-                     MONITORENTER, MONITOREXIT:
-                    depth--;
-                    if (minDepth > depth) {
-                        minDepth = depth;
-                    }
-                    break;
-                case IFEQ, IFNE, IFLT, IFGE, IFGT, IFLE,
+                     MONITORENTER, MONITOREXIT,
+                     IFEQ, IFNE, IFLT, IFGE, IFGT, IFLE,
                      PUTSTATIC,
-                     IFNULL, IFNONNULL:
-                    offset += 2;
-                    depth--;
-                    if (minDepth > depth) {
-                        minDepth = depth;
-                    }
-                    break;
-                case ISTORE, LSTORE, FSTORE, DSTORE, ASTORE:
-                    offset++;
+                     IFNULL, IFNONNULL,
+                     ISTORE, LSTORE, FSTORE, DSTORE, ASTORE,
+                     TABLESWITCH, LOOKUPSWITCH:
                     depth--;
                     if (minDepth > depth) {
                         minDepth = depth;
@@ -615,15 +465,11 @@ public final class ByteCodeUtil {
                     }
                     depth += 6;
                     break;
-                case IINC,
-                     GOTO:
-                    offset += 2;
-                    break;
                 case GETFIELD,
                      ANEWARRAY,
                      CHECKCAST,
-                     INSTANCEOF:
-                    offset += 2;
+                     INSTANCEOF,
+                     NEWARRAY:
                     depth--;
                     if (minDepth > depth) {
                         minDepth = depth;
@@ -632,7 +478,6 @@ public final class ByteCodeUtil {
                     break;
                 case IF_ICMPEQ, IF_ICMPNE, IF_ICMPLT, IF_ICMPGE, IF_ICMPGT, IF_ICMPLE, IF_ACMPEQ, IF_ACMPNE,
                      PUTFIELD:
-                    offset += 2;
                     depth -= 2;
                     if (minDepth > depth) {
                         minDepth = depth;
@@ -644,44 +489,9 @@ public final class ByteCodeUtil {
                         minDepth = depth;
                     }
                     break;
-                case RET:
-                    offset++;
-                    break;
-                case NEWARRAY:
-                    offset++;
-                    depth--;
-                    if (minDepth > depth) {
-                        minDepth = depth;
-                    }
-                    depth++;
-                    break;
-                case TABLESWITCH:
-                    offset = offset + 4 & 0xFFFC; // Skip padding
-                    offset += 4; // Skip default offset
-
-                    final int low = (code[offset++] & 255) << 24 | (code[offset++] & 255) << 16 | (code[offset++] & 255) << 8 | code[offset++] & 255;
-                    final int high = (code[offset++] & 255) << 24 | (code[offset++] & 255) << 16 | (code[offset++] & 255) << 8 | code[offset++] & 255;
-
-                    offset += 4 * (high - low + 1) - 1;
-                    depth--;
-                    if (minDepth > depth) {
-                        minDepth = depth;
-                    }
-                    break;
-                case LOOKUPSWITCH:
-                    offset = offset + 4 & 0xFFFC; // Skip padding
-                    offset += 4; // Skip default offset
-
-                    final int count = (code[offset++] & 255) << 24 | (code[offset++] & 255) << 16 | (code[offset++] & 255) << 8 | code[offset++] & 255;
-
-                    offset += 8 * count - 1;
-                    depth--;
-                    if (minDepth > depth) {
-                        minDepth = depth;
-                    }
-                    break;
-                case INVOKEVIRTUAL, INVOKESPECIAL:
-                    constantMemberRef = constants.getConstant((code[++offset] & 255) << 8 | code[++offset] & 255);
+                case INVOKEVIRTUAL, INVOKESPECIAL,
+                     INVOKEINTERFACE:
+                    constantMemberRef = constants.getConstant(((IndexedInstruction) instruction).getIndex());
                     constantNameAndType = constants.getConstant(constantMemberRef.getNameAndTypeIndex());
                     descriptor = constants.getConstantString(constantNameAndType.getSignatureIndex(), CONSTANT_Utf8);
                     depth -= 1 + countMethodParameters(descriptor);
@@ -694,8 +504,9 @@ public final class ByteCodeUtil {
                         wide = returnsWide(descriptor);
                     }
                     break;
-                case INVOKESTATIC:
-                    constantMemberRef = constants.getConstant((code[++offset] & 255) << 8 | code[++offset] & 255);
+                case INVOKESTATIC,
+                     INVOKEDYNAMIC:
+                    constantMemberRef = constants.getConstant(((IndexedInstruction) instruction).getIndex());
                     constantNameAndType = constants.getConstant(constantMemberRef.getNameAndTypeIndex());
                     descriptor = constants.getConstantString(constantNameAndType.getSignatureIndex(), CONSTANT_Utf8);
                     depth -= countMethodParameters(descriptor);
@@ -706,104 +517,25 @@ public final class ByteCodeUtil {
                     if (descriptor.charAt(descriptor.length()-1) != 'V') {
                         depth++;
                         wide = returnsWide(descriptor);
-                    }
-                    break;
-                case INVOKEINTERFACE:
-                    constantMemberRef = constants.getConstant((code[++offset] & 255) << 8 | code[++offset] & 255);
-                    constantNameAndType = constants.getConstant(constantMemberRef.getNameAndTypeIndex());
-                    descriptor = constants.getConstantString(constantNameAndType.getSignatureIndex(), CONSTANT_Utf8);
-                    depth -= 1 + countMethodParameters(descriptor);
-                    if (minDepth > depth) {
-                        minDepth = depth;
-                    }
-                    offset += 2; // Skip 'count' and one byte
-
-                    if (descriptor.charAt(descriptor.length()-1) != 'V') {
-                        depth++;
-                        wide = returnsWide(descriptor);
-                    }
-                    break;
-                case INVOKEDYNAMIC:
-                    constantMemberRef = constants.getConstant((code[++offset] & 255) << 8 | code[++offset] & 255);
-                    constantNameAndType = constants.getConstant(constantMemberRef.getNameAndTypeIndex());
-                    descriptor = constants.getConstantString(constantNameAndType.getSignatureIndex(), CONSTANT_Utf8);
-                    depth -= countMethodParameters(descriptor);
-                    if (minDepth > depth) {
-                        minDepth = depth;
-                    }
-                    offset += 2; // Skip 2 bytes
-
-                    if (descriptor.charAt(descriptor.length()-1) != 'V') {
-                        depth++;
-                        wide = returnsWide(descriptor);
-                    }
-                    break;
-                case WIDE:
-                    opcode = code[++offset] & 255;
-
-                    if (opcode == IINC) {
-                        offset += 4;
-                    } else {
-                        offset += 2;
-
-                        switch (opcode) {
-                            case ILOAD, LLOAD, FLOAD, DLOAD, ALOAD:
-                                depth++;
-                                break;
-                            case ISTORE, LSTORE, FSTORE, DSTORE, ASTORE:
-                                depth--;
-                                if (minDepth > depth) {
-                                    minDepth = depth;
-                                }
-                                break;
-                            case RET:
-                                break;
-                        }
                     }
                     break;
                 case MULTIANEWARRAY:
-                    offset += 3;
-                    depth -= code[offset] & 255;
+                    depth -= ((MULTIANEWARRAY) instruction).getDimensions();
                     if (minDepth > depth) {
                         minDepth = depth;
                     }
                     depth++;
                     break;
-                case JSR_W:
-                    offset += 4;
-                    depth++;
-                    // intended fall through
-                case GOTO_W:
-                    offset += 4;
-                    break;
             }
             previousWide = wide;
+            offset += instruction.getLength() - 1;
         }
 
         return minDepth;
     }
 
     private static int countMethodParameters(final String descriptor) {
-        int count = 0;
-        int i = 2;
-        char c = descriptor.charAt(1);
-
-        assert descriptor.length() > 2 && descriptor.charAt(0) == '(';
-
-        while (c != ')') {
-            while (c == '[') {
-                c = descriptor.charAt(i++);
-            }
-            if (c == 'L') {
-                do {
-                    c = descriptor.charAt(i++);
-                } while (c != ';');
-            }
-            c = descriptor.charAt(i++);
-            count++;
-        }
-
-        return count;
+        return Type.getArgumentTypes(descriptor).length;
     }
 
     public static boolean isStaticAccess(final byte[] code, final int offset) {

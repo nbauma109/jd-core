@@ -31,6 +31,7 @@ import org.jd.core.v1.service.converter.classfiletojavasyntax.model.javasyntax.d
 import org.jd.core.v1.service.converter.classfiletojavasyntax.model.javasyntax.declaration.ClassFileFieldDeclaration;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.util.TypeMaker;
 
+import static org.jd.core.v1.service.converter.classfiletojavasyntax.util.ByteCodeUtil.operandIndex;
 import static org.apache.bcel.Const.ALOAD_0;
 import static org.apache.bcel.Const.ALOAD_1;
 import static org.apache.bcel.Const.PUTFIELD;
@@ -81,7 +82,7 @@ public class UpdateOuterFieldTypeVisitor extends AbstractJavaSyntaxVisitor {
                     return;
                 }
 
-                final int index = (code[++offset] & 255) << 8 | code[++offset] & 255;
+                final int index = operandIndex(code, offset);
                 final ConstantPool constants = method.getConstantPool();
                 final ConstantCP constantMemberRef = constants.getConstant(index);
                 final String typeName = constants.getConstantString(constantMemberRef.getClassIndex(), Const.CONSTANT_Class);

@@ -6,11 +6,17 @@
  */
 package org.jd.core.v1.service.converter.classfiletojavasyntax.util;
 
+import org.apache.bcel.generic.Instruction;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.model.cfg.BasicBlock;
 import org.junit.Test;
 
+import java.io.UncheckedIOException;
+
 import static org.apache.bcel.Const.ALOAD;
 import static org.apache.bcel.Const.DUP2;
+import static org.apache.bcel.Const.GOTO;
+import static org.apache.bcel.Const.NOP;
+import static org.apache.bcel.Const.SIPUSH;
 import static org.apache.bcel.Const.ICONST_0;
 import static org.apache.bcel.Const.IINC;
 import static org.apache.bcel.Const.ILOAD;
@@ -62,6 +68,42 @@ public class ByteCodeUtilTest {
         assertEquals(IFGT, ByteCodeUtil.getOppositeOpCode(IFLE));
         assertEquals(IFLE, ByteCodeUtil.getOppositeOpCode(IFGT));
         assertThrows(IllegalArgumentException.class, () -> ByteCodeUtil.getOppositeOpCode(ALOAD));
+    }
+
+    @Test
+    public void testOperandsOfAWideInstruction() {
+        byte[] code = bytes(NOP, WIDE, ILOAD, 1, 2);
+        Instruction instruction = ByteCodeUtil.readInstruction(code, 1);
+
+        assertEquals(ILOAD, instruction.getOpcode());
+        assertEquals(4, instruction.getLength());
+        assertEquals(258, ByteCodeUtil.operandIndex(code, 1));
+    }
+
+    @Test
+    public void testJumpTargets() {
+        assertEquals(1, ByteCodeUtil.jumpTarget(bytes(NOP, NOP, NOP, NOP, GOTO, 0xFF, 0xFD), 4));
+        // The padding of a switch depends on its offset: one byte at the offset 2
+        byte[] code = bytes(NOP, NOP, LOOKUPSWITCH, 0, 0, 0, 0, 20, 0, 0, 0, 0);
+
+        assertEquals(22, ByteCodeUtil.jumpTarget(code, 2));
+        assertEquals(10, ByteCodeUtil.readInstruction(code, 2).getLength());
+    }
+
+    @Test
+    public void testReadTruncatedInstruction() {
+        byte[] code = bytes(SIPUSH, 1);
+
+        assertThrows(UncheckedIOException.class, () -> ByteCodeUtil.readInstruction(code, 0));
+    }
+
+    private static byte[] bytes(int... values) {
+        byte[] code = new byte[values.length];
+
+        for (int i = 0; i < values.length; i++) {
+            code[i] = (byte) values[i];
+        }
+        return code;
     }
 
     /** The depth counts the values of the decompiler: a long is one value, which a 'pop2' pops alone */

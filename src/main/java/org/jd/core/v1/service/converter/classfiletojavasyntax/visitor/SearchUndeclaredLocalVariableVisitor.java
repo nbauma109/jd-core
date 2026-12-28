@@ -22,11 +22,11 @@ import org.jd.core.v1.model.javasyntax.statement.WhileStatement;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.model.javasyntax.expression.ClassFileLocalVariableReferenceExpression;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.model.localvariable.AbstractLocalVariable;
 
-import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.Set;
 
 public class SearchUndeclaredLocalVariableVisitor extends AbstractJavaSyntaxVisitor {
-    private final Set<AbstractLocalVariable> variables = new HashSet<>();
+    private final Set<AbstractLocalVariable> variables = new LinkedHashSet<>();
 
     public void init() {
         variables.clear();

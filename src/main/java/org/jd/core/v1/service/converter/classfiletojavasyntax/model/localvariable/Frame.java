@@ -54,6 +54,8 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.ListIterator;
 import java.util.Map;
@@ -369,7 +371,8 @@ public class Frame {
         }
 
         SearchUndeclaredLocalVariableVisitor searchUndeclaredLocalVariableVisitor = new SearchUndeclaredLocalVariableVisitor();
-        Map<AbstractLocalVariable, List<ClassFileForStatement>> undeclaredInForStatements = new HashMap<>();
+        // Local variables have identity hash codes: an insertion ordered map keeps their splitting, and so their names, reproducible
+        Map<AbstractLocalVariable, List<ClassFileForStatement>> undeclaredInForStatements = new LinkedHashMap<>();
 
         for (Statement statement : statements) {
             if (statement.isForStatement()) {
@@ -617,7 +620,7 @@ public class Frame {
 
     /** @return the variables of the given ones which the statement assigns, in its body too */
     private static Set<AbstractLocalVariable> assignedIn(Statement statement, Set<AbstractLocalVariable> variables) {
-        Set<AbstractLocalVariable> referenced = new HashSet<>();
+        Set<AbstractLocalVariable> referenced = new LinkedHashSet<>();
 
         statement.accept(new AbstractJavaSyntaxVisitor() {
             @Override
@@ -642,7 +645,7 @@ public class Frame {
 
             while (lv != null) {
                 if (this == lv.getFrame() && !lv.isDeclared()) {
-                    map.computeIfAbsent(this, k -> new HashSet<>()).add(lv);
+                    map.computeIfAbsent(this, k -> new LinkedHashSet<>()).add(lv);
                 }
                 lv = lv.getNext();
             }

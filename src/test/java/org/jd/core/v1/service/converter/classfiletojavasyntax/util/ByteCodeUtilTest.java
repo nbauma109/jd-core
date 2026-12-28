@@ -6,8 +6,15 @@
  */
 package org.jd.core.v1.service.converter.classfiletojavasyntax.util;
 
+import org.apache.bcel.classfile.Attribute;
+import org.apache.bcel.classfile.Code;
+import org.apache.bcel.classfile.CodeException;
+import org.apache.bcel.classfile.Constant;
+import org.apache.bcel.classfile.ConstantPool;
+import org.apache.bcel.classfile.Method;
 import org.apache.bcel.generic.Instruction;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.model.cfg.BasicBlock;
+import org.jd.core.v1.service.converter.classfiletojavasyntax.model.cfg.ControlFlowGraph;
 import org.junit.Test;
 
 import java.io.UncheckedIOException;
@@ -18,6 +25,10 @@ import static org.apache.bcel.Const.GOTO;
 import static org.apache.bcel.Const.NOP;
 import static org.apache.bcel.Const.SIPUSH;
 import static org.apache.bcel.Const.ICONST_0;
+import static org.apache.bcel.Const.RETURN;
+import static org.apache.bcel.Const.RET;
+import static org.apache.bcel.Const.JSR_W;
+import static org.apache.bcel.Const.ASTORE_0;
 import static org.apache.bcel.Const.IINC;
 import static org.apache.bcel.Const.ILOAD;
 import static org.apache.bcel.Const.ISTORE;
@@ -120,6 +131,48 @@ public class ByteCodeUtilTest {
         // the key of a switch is popped: the padding, the default offset and the cases are skipped
         assertEquals(0, depth(ICONST_0, TABLESWITCH, 0, 0, 0, 0, 0, 20, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 20));
         assertEquals(0, depth(ICONST_0, LOOKUPSWITCH, 0, 0, 0, 0, 0, 20, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 20));
+    }
+
+    @Test
+    public void testGetOppositeOpCodeOfAnUnconditionalBranch() {
+        assertThrows(IllegalArgumentException.class, () -> ByteCodeUtil.getOppositeOpCode(GOTO));
+    }
+
+    @Test
+    public void testGetMinDepthOfAnArrayOfTwoDimensions() {
+        // the two sizes are popped before the array is pushed
+        Method method = method(bytes(MULTIANEWARRAY, 0, 1, 2));
+
+        assertEquals(-2, ByteCodeUtil.getMinDepth(new BasicBlock(new ControlFlowGraph(method), 1, BasicBlock.TYPE_STATEMENTS, 0, 4, false)));
+    }
+
+    @Test
+    public void testWriteWideRet() {
+        StringBuilder sb = new StringBuilder();
+
+        new ByteCodeWriter().writeByteCode("", sb, null, bytes(WIDE, RET, 1, 2), 0, 4);
+
+        assertEquals("  0: wide ret #258\n", sb.toString());
+    }
+
+    @Test
+    public void testControlFlowGraphOfAWideSubroutineCall() {
+        // jsr_w 6; return; astore_0; ret 0
+        ControlFlowGraph cfg = new ControlFlowGraphMaker().make(method(bytes(JSR_W, 0, 0, 0, 6, RETURN, ASTORE_0, RET, 0)));
+        BasicBlock jsr = cfg.getStart().getNext();
+
+        assertEquals(BasicBlock.TYPE_JSR, jsr.getType());
+        assertEquals(6, jsr.getBranch().getFromOffset());
+        assertEquals(5, jsr.getNext().getFromOffset());
+    }
+
+    private static Method method(byte[] code) {
+        ConstantPool constants = new ConstantPool(new Constant[1]);
+        Method method = new Method();
+
+        method.setConstantPool(constants);
+        method.setAttributes(new Attribute[] { new Code(0, 0, 1, 1, code, new CodeException[0], new Attribute[0], constants) });
+        return method;
     }
 
     /** @return the depth of the stack after the instructions, none of which reads the constant pool */

@@ -50,12 +50,13 @@ jobs:
             fi
           done
           find "$RUNNER_TEMP/fork-analysis/classes" -type f -name '*.class' -print -quit | grep -q .
+      # Failed jobs can be rerun for 30 days, without rebuilding these inputs.
       - uses: actions/upload-artifact@v7
         with:
           name: fork-sonar-inputs
           path: ${{ runner.temp }}/fork-analysis
           if-no-files-found: error
-          retention-days: 3
+          retention-days: 30
           overwrite: true
       - name: Record pull request number
         env:
@@ -66,5 +67,5 @@ jobs:
           name: fork-sonar-pull-request
           path: ${{ runner.temp }}/fork-pr-number
           if-no-files-found: error
-          retention-days: 3
+          retention-days: 30
           overwrite: true

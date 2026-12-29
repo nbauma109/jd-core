@@ -296,6 +296,11 @@ jobs:
               "sonar.coverage.jacoco.xmlReportPaths": ",".join(reports),
               "sonar.working.directory": str(tmp / "fork-scanner-work"),
           }
+          # The scanner expands ${...}, including ${env.SONAR_TOKEN}, in every parameter value,
+          # and the fork chooses some of them, such as its branch name.
+          for key, value in params.items():
+              if "${" in value:
+                  raise SystemExit("Scanner placeholder in " + key)
           with open(os.environ["GITHUB_ENV"], "a") as out:
               print("SONAR_SCANNER_JSON_PARAMS=" + json.dumps(params), file=out)
           PY

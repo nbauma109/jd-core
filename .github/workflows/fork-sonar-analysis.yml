@@ -36,7 +36,7 @@ jobs:
           # Include successful jobs from previous attempts when only failed jobs were rerun.
           jobs="$(gh api --paginate "repos/$REPOSITORY/actions/runs/$RUN_ID/jobs?filter=latest&per_page=100" --jq '.jobs[]')"
           if ! jq -es 'any(.[]; .name == "fork-analysis-build / build" and .conclusion == "success") and
-              any(.[]; .name == "coverage / coverage-report" and any(.steps[]?; .name == "List coverage reports" and .conclusion == "success"))' <<< "$jobs" >/dev/null; then
+              any(.[]; .name == "coverage / coverage-report" and any(.steps[]?; .name == "List the coverage reports" and .conclusion == "success"))' <<< "$jobs" >/dev/null; then
             echo "::notice::Fork compile inputs or complete coverage are unavailable; not publishing partial analysis."
             exit 0
           fi

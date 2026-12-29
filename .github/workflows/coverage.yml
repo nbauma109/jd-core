@@ -216,7 +216,7 @@ jobs:
           pattern: coverage-*
           path: target/coverage-reports
           merge-multiple: true
-      - name: List the coverage reports
+      - name: List coverage reports
         id: reports
         run: |
           set -euo pipefail

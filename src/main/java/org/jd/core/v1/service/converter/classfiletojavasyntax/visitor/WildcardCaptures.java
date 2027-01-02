@@ -38,7 +38,6 @@ import java.util.stream.StreamSupport;
 import java.util.stream.IntStream;
 import java.util.function.Predicate;
 
-import static org.jd.core.v1.service.converter.classfiletojavasyntax.util.TypeArgumentUtils.isWildcard;
 import static org.jd.core.v1.service.converter.classfiletojavasyntax.util.TypeArgumentUtils.toList;
 
 /** What a receiver with wildcard type arguments captures: the cast it needs, and the calls which produce or return the captured types */
@@ -198,28 +197,34 @@ final class WildcardCaptures {
 
         if (receiverArguments instanceof TypeArguments receiverArgumentList
                 && typeTypes.getTypeParameters().size() == receiverArgumentList.size()) {
-            TypeArguments newArguments = new TypeArguments(receiverArgumentList.size());
-            var typeParameterIterator = typeTypes.getTypeParameters().iterator();
-
-            for (TypeArgument receiverArgument : receiverArgumentList) {
-                org.jd.core.v1.model.javasyntax.type.TypeParameter typeParameter = typeParameterIterator.next();
-
-                if (isCaptureWildcard(receiverArgument)) {
-                    Type replacement = hasSeveralBounds(typeParameter) ? null : wildcardReplacement(receiverArgument, classTypeParameterBounds.get(typeParameter.getIdentifier()));
-                    if (replacement == null) {
-                        return receiverType.createType((BaseTypeArgument)null);
-                    }
-                    newArguments.add(replacement);
-                } else {
-                    // Non-wildcard and super-wildcard arguments stay as declared: both remain valid
-                    // in a cast target and keep their positions type-checking as before
-                    newArguments.add(receiverArgument);
-                }
-            }
-            return receiverType.createType(newArguments);
+            return replaceWildcards(receiverType, receiverArgumentList, typeTypes, classTypeParameterBounds);
         }
 
         return receiverType.createType((BaseTypeArgument)null);
+    }
+
+    /** The parameterization with each wildcard of the list replaced, or the raw type if one cannot be */
+    private static ObjectType replaceWildcards(ObjectType receiverType, TypeArguments receiverArgumentList, TypeTypes typeTypes,
+            Map<String, Type> classTypeParameterBounds) {
+        TypeArguments newArguments = new TypeArguments(receiverArgumentList.size());
+        var typeParameterIterator = typeTypes.getTypeParameters().iterator();
+
+        for (TypeArgument receiverArgument : receiverArgumentList) {
+            org.jd.core.v1.model.javasyntax.type.TypeParameter typeParameter = typeParameterIterator.next();
+
+            if (isCaptureWildcard(receiverArgument)) {
+                Type replacement = hasSeveralBounds(typeParameter) ? null : wildcardReplacement(receiverArgument, classTypeParameterBounds.get(typeParameter.getIdentifier()));
+                if (replacement == null) {
+                    return receiverType.createType((BaseTypeArgument)null);
+                }
+                newArguments.add(replacement);
+            } else {
+                // Non-wildcard and super-wildcard arguments stay as declared: both remain valid
+                // in a cast target and keep their positions type-checking as before
+                newArguments.add(receiverArgument);
+            }
+        }
+        return receiverType.createType(newArguments);
     }
 
     /** 'T extends Number & Runnable': the bound of the wildcard alone does not satisfy the bounds of the variable */

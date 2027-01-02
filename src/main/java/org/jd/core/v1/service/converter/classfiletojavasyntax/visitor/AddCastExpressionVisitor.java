@@ -479,9 +479,14 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
         if (!(returned instanceof GenericType genericReturned) || genericReturned.getDimension() != 0) {
             return bindTypeVariables(returned, typeTypes.getTypeParameters(), typeArguments);
         }
+        return boundArgumentOf(genericReturned.getName(), typeTypes.getTypeParameters(), typeArguments);
+    }
+
+    /** @return the type which the type arguments give to the type variable of that name, null if they give none */
+    private static Type boundArgumentOf(String name, BaseTypeParameter typeParameters, List<TypeArgument> typeArguments) {
         int index = 0;
-        for (org.jd.core.v1.model.javasyntax.type.TypeParameter typeParameter : typeTypes.getTypeParameters()) {
-            if (typeParameter.getIdentifier().equals(genericReturned.getName())) {
+        for (org.jd.core.v1.model.javasyntax.type.TypeParameter typeParameter : typeParameters) {
+            if (typeParameter.getIdentifier().equals(name)) {
                 // a lambda of a 'Supplier<? extends T>' is typed by T, as is one of a 'Supplier<? super T>'
                 return index < typeArguments.size() && boundOrSelf(typeArguments.get(index)) instanceof Type bound ? bound : null;
             }

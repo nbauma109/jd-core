@@ -20,6 +20,8 @@ import static org.junit.Assert.assertTrue;
 
 public class VarArgsOverloadsTest {
 
+    // The tests read the signatures of these methods from the class file: they need no body
+    @SuppressWarnings("java:S1186")
     static class Overloads {
         void object(Object value) {}
         void number(Number value) {}

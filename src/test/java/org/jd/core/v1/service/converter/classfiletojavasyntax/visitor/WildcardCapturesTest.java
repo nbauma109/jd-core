@@ -27,25 +27,45 @@ import static org.junit.Assert.assertTrue;
 
 public class WildcardCapturesTest {
 
+    // The tests read the signatures of these methods from the class file: they need no body
+    @SuppressWarnings("java:S1186")
     static class Box<T> {
         void put(T value) {}
         void putAll(List<? extends T> values) {}
         void consume(List<? super T> values) {}
+        void putMap(Map<String, T> values) {}
+        void putStrings(Map<String, String> values) {}
         <T> void shadow(T value) {}
         T get() { return null; }
         Set<Map.Entry<T, String>> entries() { return null; }
     }
 
+    // The tests read the signatures of these methods from the class file: they need no body
+    @SuppressWarnings("java:S1186")
     static class Bounded<N extends Number> {
         void put(N value) {}
     }
 
+    // The tests read the signatures of these methods from the class file: they need no body
+    @SuppressWarnings("java:S1186")
     static class Several<N extends Number & Runnable> {
         void put(N value) {}
     }
 
+    // The tests read the signatures of these methods from the class file: they need no body
+    @SuppressWarnings("java:S1186")
     static class Pair<K, V> {
         void put(K key, V value) {}
+    }
+
+    // The tests read the signatures of these methods from the class file: they need no body
+    @SuppressWarnings("java:S1186")
+    static class Mixed<K, V extends Number & Runnable> {
+        void put(K key) {}
+    }
+
+    static class Plain {
+        void put(Object value) {}
     }
 
     private static final String OWNER = WildcardCapturesTest.class.getName().replace('.', '/') + '$';
@@ -115,6 +135,32 @@ public class WildcardCapturesTest {
 
         assertEquals(ObjectType.TYPE_STRING, cast.getFirst());
         assertEquals(ObjectType.TYPE_OBJECT, cast.getLast());
+    }
+
+    @Test
+    public void typeVariablesNestedInTheParameterTypeNeedACast() {
+        ObjectType unknown = type("Box", WildcardTypeArgument.WILDCARD_TYPE_ARGUMENT);
+
+        assertNotNull(castOf(unknown, "putMap", "(Ljava/util/Map;)V"));
+        assertNull(castOf(unknown, "putStrings", "(Ljava/util/Map;)V"));
+    }
+
+    @Test
+    public void aWildcardOfAListWithoutAWritableBoundMakesTheCastRaw() {
+        TypeArguments arguments = new TypeArguments(2);
+        arguments.add(WildcardTypeArgument.WILDCARD_TYPE_ARGUMENT);
+        arguments.add(WildcardTypeArgument.WILDCARD_TYPE_ARGUMENT);
+
+        assertNull(castOf(type("Mixed", arguments), "put", TAKES_OBJECT).getTypeArguments());
+    }
+
+    @Test
+    public void unknownMethodsAndClassesWhichAreNotGenericNeedNoCast() {
+        ObjectType unknown = type("Box", WildcardTypeArgument.WILDCARD_TYPE_ARGUMENT);
+
+        assertNull(castOf(unknown, "absent", TAKES_OBJECT));
+        assertNull(castOf(type("Plain", WildcardTypeArgument.WILDCARD_TYPE_ARGUMENT), "put", TAKES_OBJECT));
+        assertFalse(captures.returnsCapturedTypeVariable(call(unknown, "absent", "()Ljava/lang/Object;", null)));
     }
 
     @Test

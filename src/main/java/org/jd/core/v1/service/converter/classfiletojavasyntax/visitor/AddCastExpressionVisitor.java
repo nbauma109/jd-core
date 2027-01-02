@@ -89,6 +89,7 @@ import org.jd.core.v1.service.converter.classfiletojavasyntax.model.javasyntax.e
 import org.jd.core.v1.service.converter.classfiletojavasyntax.util.InheritedMethodFinder;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.util.LocalVariableMaker;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.util.SingleAbstractMethodFinder;
+import org.jd.core.v1.service.converter.classfiletojavasyntax.util.TypeArgumentUtils;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.util.TypeMaker;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.util.TypeMaker.TypeTypes;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.util.Utils;
@@ -125,6 +126,9 @@ import org.apache.bcel.generic.InstructionList;
 import org.apache.bcel.generic.InvokeInstruction;
 import org.jd.core.v1.api.loader.Loader;
 
+import static org.jd.core.v1.service.converter.classfiletojavasyntax.util.TypeArgumentUtils.boundOrSelf;
+import static org.jd.core.v1.service.converter.classfiletojavasyntax.util.TypeArgumentUtils.isWildcard;
+import static org.jd.core.v1.service.converter.classfiletojavasyntax.util.TypeArgumentUtils.toList;
 import static org.apache.bcel.Const.ACC_BRIDGE;
 import static org.apache.bcel.Const.ACC_PRIVATE;
 import static org.apache.bcel.Const.ACC_STATIC;
@@ -476,14 +480,15 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
         if (typeTypes == null || typeTypes.getTypeParameters() == null || returned.findTypeParametersInType().isEmpty()) {
             return null;
         }
-        List<TypeArgument> typeArguments = toTypeArgumentList(declaring.getTypeArguments());
+        List<TypeArgument> typeArguments = toList(declaring.getTypeArguments());
         if (!(returned instanceof GenericType genericReturned) || genericReturned.getDimension() != 0) {
             return bindTypeVariables(returned, typeTypes.getTypeParameters(), typeArguments);
         }
         int index = 0;
         for (org.jd.core.v1.model.javasyntax.type.TypeParameter typeParameter : typeTypes.getTypeParameters()) {
             if (typeParameter.getIdentifier().equals(genericReturned.getName())) {
-                return index < typeArguments.size() ? upperBound(typeArguments.get(index)) : null;
+                // a lambda of a 'Supplier<? extends T>' is typed by T, as is one of a 'Supplier<? super T>'
+                return index < typeArguments.size() && boundOrSelf(typeArguments.get(index)) instanceof Type bound ? bound : null;
             }
             index++;
         }
@@ -513,17 +518,6 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
         visitor.init();
         returned.accept(visitor);
         return visitor.getType() instanceof Type bound ? bound : null;
-    }
-
-    /** A lambda of a 'Supplier<? extends T>' is typed by its upper bound, one of a 'Supplier<? super T>' by its lower bound (the ground type is Supplier<T>) */
-    private static Type upperBound(TypeArgument argument) {
-        if (argument instanceof WildcardExtendsTypeArgument wildcard) {
-            return wildcard.type();
-        }
-        if (argument instanceof WildcardSuperTypeArgument wildcard) {
-            return wildcard.type();
-        }
-        return argument instanceof Type argumentType ? argumentType : null;
     }
 
     @Override
@@ -1030,7 +1024,7 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
             return parameterTypes;
         }
         TypeMaker.MethodTypes declared = typeMaker.makeMethodTypes(instanceType.getInternalName(), StringConstants.INSTANCE_CONSTRUCTOR, expression.getDescriptor());
-        Map<String, TypeArgument> bindings = typeVariablesGiven(instanceType.getInternalName(), toTypeArgumentList(instanceType.getTypeArguments()));
+        Map<String, TypeArgument> bindings = typeVariablesGiven(instanceType.getInternalName(), toList(instanceType.getTypeArguments()));
 
         if (declared == null || declared.getParameterTypes() == null || bindings.isEmpty() || declared.getParameterTypes().size() != parameterTypes.size()) {
             return parameterTypes;
@@ -1363,7 +1357,7 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
         if (arguments == null) {
             return false;
         }
-        for (TypeArgument argument : toTypeArgumentList(arguments)) {
+        for (TypeArgument argument : toList(arguments)) {
             TypeArgument unwrapped = argument instanceof WildcardExtendsTypeArgument extending ? extending.type() : argument;
 
             if (unwrapped instanceof WildcardSuperTypeArgument || unwrapped instanceof ObjectType nested && hasWildcardSuperTypeArgument(nested)) {
@@ -1381,7 +1375,7 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
         if (typeTypes == null || typeTypes.getTypeParameters() == null) {
             return false;
         }
-        List<TypeArgument> typeArguments = toTypeArgumentList(objectType.getTypeArguments());
+        List<TypeArgument> typeArguments = toList(objectType.getTypeArguments());
         int index = 0;
         for (org.jd.core.v1.model.javasyntax.type.TypeParameter typeParameter : typeTypes.getTypeParameters()) {
             if (index >= typeArguments.size()) {
@@ -1695,7 +1689,7 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
         if (typeArguments == null) {
             return false;
         }
-        for (TypeArgument typeArgument : toTypeArgumentList(typeArguments)) {
+        for (TypeArgument typeArgument : toList(typeArguments)) {
             if (typeArgument instanceof WildcardSuperTypeArgument) {
                 return true;
             }
@@ -1725,7 +1719,7 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
         if (!(parameterType instanceof ObjectType erasedParameterType)) {
             return parameterType;
         }
-        for (TypeArgument typeArgument : toTypeArgumentList(objectType.getTypeArguments())) {
+        for (TypeArgument typeArgument : toList(objectType.getTypeArguments())) {
             if (typeArgument instanceof GenericType genericType
                     && typeBounds.get(genericType.getName()) instanceof ObjectType boundType
                     && erasedParameterType.getInternalName().equals(boundType.getInternalName())) {
@@ -1996,7 +1990,7 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
                 // 'Function<T, ? extends Stream<...>>' returns a Stream; what a '? super Value' gives back is only an Object
                 TypeArgument receiverArgument = receiverArguments.getList().get(i);
 
-                return !(receiverArgument instanceof WildcardSuperTypeArgument) && upperBoundOrSelf(receiverArgument) instanceof ObjectType argument && argument.rawEquals(castType);
+                return !(receiverArgument instanceof WildcardSuperTypeArgument) && boundOrSelf(receiverArgument) instanceof ObjectType argument && argument.rawEquals(castType);
             }
         }
         return false;
@@ -2018,7 +2012,7 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
             return false;
         }
         List<TypeArgument> viewArguments = typeArgumentsSeenAs(target.getInternalName(), expressionType, new HashSet<String>());
-        List<TypeArgument> targetArguments = toTypeArgumentList(target.getTypeArguments());
+        List<TypeArgument> targetArguments = toList(target.getTypeArguments());
 
         if (viewArguments.isEmpty()) {
             return false;
@@ -2067,7 +2061,7 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
         }
         TypeArguments substituted = new TypeArguments();
 
-        toTypeArgumentList(supertype.getTypeArguments()).forEach(supertypeArgument -> substituted.add(substitute(supertypeArgument, bindings)));
+        toList(supertype.getTypeArguments()).forEach(supertypeArgument -> substituted.add(substitute(supertypeArgument, bindings)));
         return supertype.createType(substituted);
     }
 
@@ -2085,7 +2079,7 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
         if (argument instanceof ObjectType objectType && objectType.getTypeArguments() != null) {
             TypeArguments nested = new TypeArguments();
 
-            toTypeArgumentList(objectType.getTypeArguments()).forEach(nestedArgument -> nested.add(substitute(nestedArgument, bindings)));
+            toList(objectType.getTypeArguments()).forEach(nestedArgument -> nested.add(substitute(nestedArgument, bindings)));
             // one type argument is not a list of one
             return objectType.createType(nested.size() == 1 ? nested.getFirst() : nested);
         }
@@ -2095,14 +2089,14 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
     /** @return the type arguments of the given type seen as the given (super) class or interface, empty if it is raw or unrelated */
     private List<TypeArgument> typeArgumentsSeenAs(String internalName, ObjectType type, Set<String> visited) {
         if (type.getInternalName().equals(internalName)) {
-            return type.getTypeArguments() == null ? Collections.emptyList() : toTypeArgumentList(type.getTypeArguments());
+            return type.getTypeArguments() == null ? Collections.emptyList() : toList(type.getTypeArguments());
         }
         TypeTypes typeTypes = visited.add(type.getInternalName()) ? typeMaker.makeTypeTypes(type.getInternalName()) : null;
 
         if (typeTypes == null) {
             return Collections.emptyList();
         }
-        List<TypeArgument> typeArguments = type.getTypeArguments() == null ? Collections.emptyList() : toTypeArgumentList(type.getTypeArguments());
+        List<TypeArgument> typeArguments = type.getTypeArguments() == null ? Collections.emptyList() : toList(type.getTypeArguments());
 
         for (ObjectType supertype : supertypesOf(typeTypes)) {
             List<TypeArgument> found = typeArgumentsSeenAs(internalName, substituteTypeVariables(supertype, typeTypes.getTypeParameters(), typeArguments), visited);
@@ -2127,7 +2121,7 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
             return false;
         }
         List<TypeArgument> seen = typeArgumentsSeenAs(expected.getInternalName(), returned, new HashSet<String>());
-        List<TypeArgument> expectedArguments = toTypeArgumentList(expected.getTypeArguments());
+        List<TypeArgument> expectedArguments = toList(expected.getTypeArguments());
 
         return seen.size() == expectedArguments.size() && StreamSupport.stream(methodTypes.getTypeParameters().spliterator(), false)
                 .anyMatch(typeParameter -> isTargetedByUnboundedVariable(call, typeParameter, seen, expectedArguments));
@@ -2145,7 +2139,7 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
 
     /** The target is a type variable which does not have the bound ('Ordering&lt;E&gt; o = Ordering.natural()', E is no Comparable). */
     private boolean isWithoutTheBound(TypeArgument expected, ObjectType bound) {
-        return upperBoundOrSelf(expected) instanceof GenericType target && target.getDimension() == 0 && hasKnownTypeParameters(target) && !variableHasBound(target, bound);
+        return boundOrSelf(expected) instanceof GenericType target && target.getDimension() == 0 && hasKnownTypeParameters(target) && !variableHasBound(target, bound);
     }
 
     private boolean isBoundedByItselfAndNot(GenericType variable, ObjectType bound, TypeArgument expected) {
@@ -2154,7 +2148,7 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
 
     /** 'E extends Enum&lt;E&gt;' */
     private static boolean isBoundedByItself(GenericType variable, ObjectType bound) {
-        return bound.getTypeArguments() != null && toTypeArgumentList(bound.getTypeArguments()).stream().anyMatch(argument ->
+        return bound.getTypeArguments() != null && toList(bound.getTypeArguments()).stream().anyMatch(argument ->
                 argument instanceof GenericType other && other.getName().equals(variable.getName()));
     }
 
@@ -2205,8 +2199,8 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
                     && body.getExpression() instanceof NewExpression newExpression && newExpression.getObjectType().getTypeArguments() != null
                     && !hasWildcardTypeArgument(newExpression.getObjectType()) && hasKnownTypeParameters(newExpression.getObjectType())
                     && unboundParameterType instanceof ObjectType functionalType && functionalType.getTypeArguments() != null
-                    && toTypeArgumentList(functionalType.getTypeArguments()).stream().anyMatch(argument ->
-                            upperBoundOrSelf(argument) instanceof GenericType variable && methodTypeParameterNames.contains(variable.getName()))) {
+                    && toList(functionalType.getTypeArguments()).stream().anyMatch(argument ->
+                            boundOrSelf(argument) instanceof GenericType variable && methodTypeParameterNames.contains(variable.getName()))) {
                 newExpression.setDiamondPossible(false);
             }
         }
@@ -2376,8 +2370,8 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
         for (int i = 0; i < arguments.size(); i++) {
             if (unboundTypes.get(i) instanceof ObjectType unbound && unbound.getTypeArguments() != null && arguments.get(i).getType() instanceof ObjectType argumentType
                     && !(arguments.get(i) instanceof TypeReferenceDotClassExpression) && argumentType.getTypeArguments() != null) {
-                List<TypeArgument> declared = toTypeArgumentList(unbound.getTypeArguments());
-                List<TypeArgument> actual = toTypeArgumentList(argumentType.getTypeArguments());
+                List<TypeArgument> declared = toList(unbound.getTypeArguments());
+                List<TypeArgument> actual = toList(argumentType.getTypeArguments());
 
                 for (int k = 0; k < declared.size() && declared.size() == actual.size(); k++) {
                     GenericType variable = typeVariableOf(declared.get(k));
@@ -2407,11 +2401,11 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
             return null;
         }
 
-        List<TypeArgument> declared = toTypeArgumentList(unbound.getTypeArguments());
-        List<TypeArgument> actual = toTypeArgumentList(argumentType.getTypeArguments());
+        List<TypeArgument> declared = toList(unbound.getTypeArguments());
+        List<TypeArgument> actual = toList(argumentType.getTypeArguments());
 
         if (declared.size() != actual.size() || !declared.stream().allMatch(a -> a instanceof GenericType variable && fixed.containsKey(variable.getName()))
-                || actual.stream().noneMatch(AddCastExpressionVisitor::isWildcard)) {
+                || actual.stream().noneMatch(TypeArgumentUtils::isWildcard)) {
             return null;
         }
 
@@ -2459,38 +2453,43 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
 
     /** 'endpointPair.nodeU()' with endpointPair an 'EndpointPair&lt;?&gt;': a call on a variable or field returning a type variable of the class the receiver gives a wildcard to. */
     private boolean returnsCapturedTypeVariable(ClassFileMethodInvocationExpression call) {
-        Expression receiver = call.getExpression();
+        CapturingReceiver capture = isVariableOrField(call.getExpression()) ? capturingReceiver(call, TypeArgumentUtils::isWildcard) : null;
 
-        if ((!receiver.isLocalVariableReferenceExpression() && !receiver.isFieldReferenceExpression()) || !(receiver.getType() instanceof ObjectType receiverType)
-                || receiverType.getTypeArguments() == null || !receiverType.getInternalName().equals(call.getInternalTypeName())) {
-            return false;
+        return capture != null && capture.methodTypes().getReturnedType() instanceof GenericType returned
+                && returned.getDimension() == 0 && capture.captured().contains(returned.getName());
+    }
+
+    private static boolean isVariableOrField(Expression expression) {
+        return expression.isLocalVariableReferenceExpression() || expression.isFieldReferenceExpression();
+    }
+
+    /** The type variables of its class which a receiver gives a wildcard to, and the declared signature of the method called on it */
+    private record CapturingReceiver(Set<String> captured, TypeMaker.MethodTypes methodTypes) {}
+
+    /** @return null if the receiver is no parameterized instance of the class which declares the method, or if a signature is unknown */
+    private CapturingReceiver capturingReceiver(ClassFileMethodInvocationExpression call, Predicate<TypeArgument> wildcardKind) {
+        if (!(call.getExpression().getType() instanceof ObjectType receiverType) || receiverType.getTypeArguments() == null
+                || !receiverType.getInternalName().equals(call.getInternalTypeName())) {
+            return null;
         }
         TypeTypes receiverTypes = typeMaker.makeTypeTypes(receiverType.getInternalName());
         TypeMaker.MethodTypes methodTypes = typeMaker.makeMethodTypes(call.getInternalTypeName(), call.getName(), call.getDescriptor());
 
-        return receiverTypes != null && receiverTypes.getTypeParameters() != null && methodTypes != null && methodTypes.getReturnedType() instanceof GenericType returned
-                && returned.getDimension() == 0 && typeVariablesGivenAWildcard(receiverType, receiverTypes, AddCastExpressionVisitor::isWildcard).contains(returned.getName());
+        if (receiverTypes == null || receiverTypes.getTypeParameters() == null || methodTypes == null) {
+            return null;
+        }
+        return new CapturingReceiver(typeVariablesGivenAWildcard(receiverType, receiverTypes, wildcardKind), methodTypes);
     }
 
     private boolean producesCapturesOfWildcardReceiver(ClassFileMethodInvocationExpression call) {
-        Expression receiver = call.getExpression();
+        CapturingReceiver capture = isVariableOrField(call.getExpression()) ? capturingReceiver(call, WildcardExtendsTypeArgument.class::isInstance) : null;
 
-        if ((!receiver.isLocalVariableReferenceExpression() && !receiver.isFieldReferenceExpression()) || !(receiver.getType() instanceof ObjectType receiverType)
-                || receiverType.getTypeArguments() == null || !receiverType.getInternalName().equals(call.getInternalTypeName())) {
+        if (capture == null || !(capture.methodTypes().getReturnedType() instanceof ObjectType returned) || returned.getTypeArguments() == null) {
             return false;
         }
-        TypeTypes receiverTypes = typeMaker.makeTypeTypes(receiverType.getInternalName());
-        TypeMaker.MethodTypes methodTypes = typeMaker.makeMethodTypes(call.getInternalTypeName(), call.getName(), call.getDescriptor());
-
-        if (receiverTypes == null || receiverTypes.getTypeParameters() == null || methodTypes == null || !(methodTypes.getReturnedType() instanceof ObjectType returned)
-                || returned.getTypeArguments() == null) {
-            return false;
-        }
-        Set<String> captured = typeVariablesGivenAWildcard(receiverType, receiverTypes, WildcardExtendsTypeArgument.class::isInstance);
-
         // a captured variable nested in the result's type argument (Set<Entry<E>>)
-        return toTypeArgumentList(returned.getTypeArguments()).stream()
-                .anyMatch(argument -> argument instanceof ObjectType nested && nested.getTypeArguments() != null && nested.findTypeParametersInType().stream().anyMatch(captured::contains));
+        return toList(returned.getTypeArguments()).stream()
+                .anyMatch(argument -> argument instanceof ObjectType nested && nested.getTypeArguments() != null && nested.findTypeParametersInType().stream().anyMatch(capture.captured()::contains));
     }
 
     /**
@@ -2498,31 +2497,24 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
      * argument is not a 'Class&lt;? super capture&gt;'; the source casts it to a raw type.
      */
     private void castArgumentsMentioningCapturedTypeVariablesToRaw(MethodInvocationExpression expression) {
-        if (!(expression instanceof ClassFileMethodInvocationExpression call) || !(call.getExpression().getType() instanceof ObjectType receiverType)
-                || call.getExpression().isThisExpression() || call.getExpression().isObjectTypeReferenceExpression() || receiverType.getTypeArguments() == null
-                || !receiverType.getInternalName().equals(call.getInternalTypeName()) || Utils.isEmpty(call.getParameters())) {
+        if (!(expression instanceof ClassFileMethodInvocationExpression call) || call.getExpression().isThisExpression()
+                || call.getExpression().isObjectTypeReferenceExpression() || Utils.isEmpty(call.getParameters())) {
             return;
         }
-        TypeMaker.TypeTypes receiverTypes = typeMaker.makeTypeTypes(receiverType.getInternalName());
-        TypeMaker.MethodTypes methodTypes = typeMaker.makeMethodTypes(call.getInternalTypeName(), call.getName(), call.getDescriptor());
+        CapturingReceiver capture = capturingReceiver(call, TypeArgumentUtils::isWildcard);
 
-        if (receiverTypes == null || receiverTypes.getTypeParameters() == null || methodTypes == null || methodTypes.getParameterTypes() == null
-                || call.getParameters().size() != methodTypes.getParameterTypes().size()) {
+        if (capture == null || capture.captured().isEmpty() || capture.methodTypes().getParameterTypes() == null
+                || call.getParameters().size() != capture.methodTypes().getParameterTypes().size()) {
             return;
         }
-        Set<String> captured = typeVariablesGivenAWildcard(receiverType, receiverTypes, AddCastExpressionVisitor::isWildcard);
-
-        if (captured.isEmpty()) {
-            return;
-        }
-        Iterator<Type> declaredTypes = methodTypes.getParameterTypes().iterator();
+        Iterator<Type> declaredTypes = capture.methodTypes().getParameterTypes().iterator();
         Expressions updated = new Expressions();
         boolean changed = false;
 
         for (Expression argument : call.getParameters()) {
             Type declared = declaredTypes.next();
 
-            if (isToBeCastToRawBecauseOfCapture(declared, argument, captured)) {
+            if (isToBeCastToRawBecauseOfCapture(declared, argument, capture.captured())) {
                 argument = castToRaw(argument, (ObjectType) declared);
                 changed = true;
             }
@@ -2569,7 +2561,7 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
                 Expression argument = argumentIterator.next();
 
                 if (argument instanceof ClassFileMethodInvocationExpression inner && declared instanceof ObjectType declaredType && declaredType.getTypeArguments() != null
-                        && toTypeArgumentList(declaredType.getTypeArguments()).stream().allMatch(typeArgument -> upperBoundOrSelf(typeArgument) instanceof GenericType variable
+                        && toList(declaredType.getTypeArguments()).stream().allMatch(typeArgument -> boundOrSelf(typeArgument) instanceof GenericType variable
                                 && outerVariables.contains(variable.getName()))) {
                     writeParameterTypesOfLambdas(inner);
                 }
@@ -2612,14 +2604,14 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
      * (Function&lt;F, R&gt;, BiFunction&lt;A, B, R&gt;), unless the functional method says otherwise ('Fn&lt;R, A&gt;' declares 'R apply(A a)').
      */
     private boolean isFreeInTheParameters(LambdaIdentifiersExpression lambda, ObjectType functionalType, Set<String> methodVariables, Set<String> others) {
-        List<TypeArgument> functionalArguments = toTypeArgumentList(functionalType.getTypeArguments());
+        List<TypeArgument> functionalArguments = toList(functionalType.getTypeArguments());
 
         return isFreeVariable(functionalArguments.subList(0, Math.min(lambda.getParameterNames().size(), functionalArguments.size())), methodVariables, others)
                 && !functionalMethodTakesParameterizedTypes(lambda, functionalType);
     }
 
     private static boolean isFreeVariable(List<? extends TypeArgument> types, Set<String> methodVariables, Set<String> others) {
-        return types.stream().anyMatch(argument -> upperBoundOrSelf(argument) instanceof GenericType variable && variable.getDimension() == 0
+        return types.stream().anyMatch(argument -> boundOrSelf(argument) instanceof GenericType variable && variable.getDimension() == 0
                 && methodVariables.contains(variable.getName()) && !others.contains(variable.getName()));
     }
 
@@ -2628,7 +2620,7 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
         String[] method = singleAbstractMethodFinder == null ? new String[0] : singleAbstractMethodFinder.find(functionalType.getInternalName());
 
         return method.length > 0 && functionalParameterTypes(functionalType, method).stream().limit(lambda.getParameterNames().size())
-                .anyMatch(parameterType -> upperBoundOrSelf(parameterType) instanceof ObjectType objectType && objectType.getTypeArguments() != null);
+                .anyMatch(parameterType -> boundOrSelf(parameterType) instanceof ObjectType objectType && objectType.getTypeArguments() != null);
     }
 
     /**
@@ -2680,7 +2672,7 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
             return false;
         }
         return functionalParameterTypes(targetType, method).stream()
-                .anyMatch(parameterType -> upperBoundOrSelf(parameterType) instanceof ObjectType bound && bound.getTypeArguments() != null);
+                .anyMatch(parameterType -> boundOrSelf(parameterType) instanceof ObjectType bound && bound.getTypeArguments() != null);
     }
 
     /** The parameter types of the functional method of a target, seen through its type arguments (an interface with none declares them itself) */
@@ -2693,7 +2685,7 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
         ObjectType declaring = parameterizationOfDeclaringInterface(targetType, method[0]);
         TypeTypes typeTypes = declaring == null || declaring.getTypeArguments() == null ? null : typeMaker.makeTypeTypes(method[0]);
         boolean bound = typeTypes != null && typeTypes.getTypeParameters() != null;
-        List<TypeArgument> typeArguments = bound ? toTypeArgumentList(declaring.getTypeArguments()) : List.of();
+        List<TypeArgument> typeArguments = bound ? toList(declaring.getTypeArguments()) : List.of();
         List<Type> seen = new ArrayList<>();
 
         for (Type parameterType : methodTypes.getParameterTypes()) {
@@ -2771,7 +2763,7 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
                 || !(returned.getType() instanceof ObjectType resultType) || resultType.getTypeArguments() != null || resultType.getDimension() != 0) {
             return;
         }
-        List<TypeArgument> functionalArguments = toTypeArgumentList(functionalType.getTypeArguments());
+        List<TypeArgument> functionalArguments = toList(functionalType.getTypeArguments());
 
         if (functionalArguments.get(functionalArguments.size() - 1) instanceof ObjectType declaredResult && declaredResult.rawEquals(resultType)
                 && declaredResult.getTypeArguments() != null && substitute(declaredResult, call.getTypeBindings()) instanceof ObjectType expected
@@ -2787,12 +2779,12 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
                 || fieldType.findTypeParametersInType().isEmpty()) {
             return;
         }
-        List<TypeArgument> functionalArguments = toTypeArgumentList(functionalType.getTypeArguments());
+        List<TypeArgument> functionalArguments = toList(functionalType.getTypeArguments());
 
-        if (upperBoundOrSelf(functionalArguments.get(functionalArguments.size() - 1)) instanceof GenericType result && getMethodTypeParameterNames(call).contains(result.getName())) {
+        if (boundOrSelf(functionalArguments.get(functionalArguments.size() - 1)) instanceof GenericType result && getMethodTypeParameterNames(call).contains(result.getName())) {
             TypeArguments wildcards = new TypeArguments();
 
-            toTypeArgumentList(fieldType.getTypeArguments()).forEach(typeArgument -> wildcards.add(WildcardTypeArgument.WILDCARD_TYPE_ARGUMENT));
+            toList(fieldType.getTypeArguments()).forEach(typeArgument -> wildcards.add(WildcardTypeArgument.WILDCARD_TYPE_ARGUMENT));
             ObjectType castType = fieldType.createType(singleOrList(wildcards));
 
             body.setExpression(addCastExpression(castType, body.getExpression()));
@@ -2864,7 +2856,7 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
             if (!(call.getTypeBindings().get(typeParameter.getIdentifier()) instanceof ObjectType bound) || !hasKnownTypeParameters(bound)) {
                 return;
             }
-            wildcard |= bound.getTypeArguments() != null && toTypeArgumentList(bound.getTypeArguments()).stream().anyMatch(WildcardTypeArgument.WILDCARD_TYPE_ARGUMENT::equals);
+            wildcard |= bound.getTypeArguments() != null && toList(bound.getTypeArguments()).stream().anyMatch(WildcardTypeArgument.WILDCARD_TYPE_ARGUMENT::equals);
             arguments.add(bound);
         }
         if (wildcard) {
@@ -2930,7 +2922,7 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
                     && body.getExpression() instanceof NewExpression newExpression && newExpression.getBodyDeclaration() == null
                     && isWithoutKnownTypeArguments(newExpression.getObjectType()) && newExpression.getObjectType().getDimension() == 0
                     && unboundParameterType instanceof ObjectType functionalType && functionalType.getTypeArguments() != null
-                    && upperBoundOrSelf(toTypeArgumentList(functionalType.getTypeArguments()).get(0)) instanceof GenericType variable) {
+                    && boundOrSelf(toList(functionalType.getTypeArguments()).get(0)) instanceof GenericType variable) {
                 writeTypeArgumentsOfSuppliedInstance(newExpression, boundOfMethodTypeVariable(call, variable));
             }
         }
@@ -2954,7 +2946,7 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
 
     /** 'new TreeMap&lt;&gt;(c)' is a TreeMap&lt;?, ?&gt; until something types it. */
     private static boolean isWithoutKnownTypeArguments(ObjectType type) {
-        return type.getTypeArguments() == null || toTypeArgumentList(type.getTypeArguments()).stream().allMatch(WildcardTypeArgument.WILDCARD_TYPE_ARGUMENT::equals);
+        return type.getTypeArguments() == null || toList(type.getTypeArguments()).stream().allMatch(WildcardTypeArgument.WILDCARD_TYPE_ARGUMENT::equals);
     }
 
     /**
@@ -3016,7 +3008,7 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
                 || !hasKnownTypeParameters(resultType) || hasWildcardTypeArgument(resultType)) {
             return;
         }
-        List<TypeArgument> resultArguments = toTypeArgumentList(resultType.getTypeArguments());
+        List<TypeArgument> resultArguments = toList(resultType.getTypeArguments());
 
         // 'List::add' accumulates the elements themselves: a finisher which changes their type ('Collector<Integer, ?, List<String>>') says nothing about them
         if (accumulatesTheElementsThemselves(accumulator) && resultArguments.size() == 1 && !resultArguments.get(0).equals(element)) {
@@ -3103,7 +3095,7 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
             return false;
         }
         List<String> identifiers = identifiersOf(methodTypes.getTypeParameters());
-        List<TypeArgument> returnedArguments = toTypeArgumentList(returned.getTypeArguments());
+        List<TypeArgument> returnedArguments = toList(returned.getTypeArguments());
 
         return returnedArguments.size() >= identifiers.size()
                 && IntStream.range(0, identifiers.size()).allMatch(i -> returnedArguments.get(i) instanceof GenericType variable && variable.getName().equals(identifiers.get(i)));
@@ -3129,7 +3121,7 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
      */
     private BaseTypeArgument argumentsBoundByUnifying(BaseTypeParameter typeParameters, ObjectType declared, ObjectType actual) {
         List<TypeArgument> seen = typeArgumentsSeenAs(actual.getInternalName(), declared, new HashSet<String>());
-        List<TypeArgument> actualArguments = toTypeArgumentList(actual.getTypeArguments());
+        List<TypeArgument> actualArguments = toList(actual.getTypeArguments());
 
         if (seen.isEmpty() || seen.size() != actualArguments.size()) {
             return null;
@@ -3229,13 +3221,6 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
         return first;
     }
 
-    private static TypeArgument upperBoundOrSelf(TypeArgument argument) {
-        if (argument instanceof WildcardExtendsTypeArgument extending) {
-            return extending.type();
-        }
-        return argument instanceof WildcardSuperTypeArgument supering ? supering.type() : argument;
-    }
-
     private boolean variableHasBound(GenericType variable, ObjectType required) {
         BaseType bounds = declaredBoundsOf(variable.getName());
 
@@ -3262,8 +3247,8 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
 
     /** Type arguments are invariant: an ImmutableList&lt;TypeToken&lt;?&gt;&gt; is no ImmutableList&lt;TypeToken&lt;? super T&gt;&gt;. */
     private static boolean differsInNestedTypeArguments(ObjectType expected, ObjectType actual) {
-        List<TypeArgument> expectedArguments = toTypeArgumentList(expected.getTypeArguments());
-        List<TypeArgument> actualArguments = toTypeArgumentList(actual.getTypeArguments());
+        List<TypeArgument> expectedArguments = toList(expected.getTypeArguments());
+        List<TypeArgument> actualArguments = toList(actual.getTypeArguments());
 
         if (expectedArguments.size() != actualArguments.size()) {
             return false;
@@ -3430,14 +3415,14 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
 
     /** Binds the variables of the parameter type to the type arguments of its argument: given directly ('List&lt;Integer&gt;'), or inherited by a class without type arguments of its own */
     private void bindArgument(ObjectType target, ObjectType given, Map<String, TypeArgument> inherited) {
-        List<TypeArgument> expected = toTypeArgumentList(target.getTypeArguments());
+        List<TypeArgument> expected = toList(target.getTypeArguments());
         boolean direct = given.getTypeArguments() != null;
 
         if (direct && !target.getInternalName().equals(given.getInternalName())) {
             return;
         }
 
-        List<TypeArgument> actual = direct ? toTypeArgumentList(given.getTypeArguments()) : typeArgumentsSeenAs(target.getInternalName(), given, new HashSet<String>());
+        List<TypeArgument> actual = direct ? toList(given.getTypeArguments()) : typeArgumentsSeenAs(target.getInternalName(), given, new HashSet<String>());
         Map<String, TypeArgument> bindings = direct ? callDirectBindings : inherited;
 
         if (direct || !target.getInternalName().equals(given.getInternalName())) {
@@ -3848,7 +3833,7 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
         }
 
         List<TypeArgument> seen = typeArgumentsSeenAs(target.getInternalName(), expression, new HashSet<String>());
-        List<TypeArgument> expected = toTypeArgumentList(target.getTypeArguments());
+        List<TypeArgument> expected = toList(target.getTypeArguments());
 
         Map<String, TypeArgument> bindings = new HashMap<>();
 
@@ -3866,7 +3851,7 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
         }
 
         List<TypeArgument> seen = typeArgumentsSeenAs(target.getInternalName(), expression, new HashSet<String>());
-        List<TypeArgument> expected = toTypeArgumentList(target.getTypeArguments());
+        List<TypeArgument> expected = toList(target.getTypeArguments());
         Map<String, TypeArgument> bindings = new HashMap<>();
 
         Map<String, TypeArgument> nested = new HashMap<>();
@@ -3949,8 +3934,8 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
         }
         if (expected instanceof ObjectType expectedObject && seen instanceof ObjectType seenObject && expectedObject.getInternalName().equals(seenObject.getInternalName())
                 && expectedObject.getDimension() == seenObject.getDimension()) {
-            List<TypeArgument> expectedArguments = toTypeArgumentList(expectedObject.getTypeArguments());
-            List<TypeArgument> seenArguments = toTypeArgumentList(seenObject.getTypeArguments());
+            List<TypeArgument> expectedArguments = toList(expectedObject.getTypeArguments());
+            List<TypeArgument> seenArguments = toList(seenObject.getTypeArguments());
 
             return expectedArguments.size() == seenArguments.size()
                     && IntStream.range(0, seenArguments.size()).allMatch(i -> isBindableTo(expectedArguments.get(i), seenArguments.get(i), bindings));
@@ -3995,19 +3980,14 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
         }
 
         List<TypeArgument> inherited = typeArgumentsSeenAs(bound.getInternalName(), seen, new HashSet<String>());
-        List<TypeArgument> required = toTypeArgumentList(bound.getTypeArguments());
+        List<TypeArgument> required = toList(bound.getTypeArguments());
 
         for (int i = 0; inherited.size() == required.size() && i < required.size(); i++) {
-            if (!satisfies(substituted(required.get(i), bindings), inherited.get(i))) {
+            if (!satisfies(substitute(required.get(i), bindings), inherited.get(i))) {
                 return false;
             }
         }
         return true;
-    }
-
-    /** @return the type argument where the variables of the call are replaced by their arguments, inside a wildcard bound too ('Comparable&lt;? super T&gt;') */
-    private static TypeArgument substituted(TypeArgument required, Map<String, TypeArgument> bindings) {
-        return substitute(required, bindings);
     }
 
     /** @return false if the inherited type argument is none of the one which the bound requires: a type must be equal, a wildcard bounds it (a type variable is satisfied by any) */
@@ -4162,8 +4142,8 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
         if (!(unboundType instanceof ObjectType unboundObjectType)) {
             return false;
         }
-        List<TypeArgument> targetArgs = toTypeArgumentList(targetType.getTypeArguments());
-        List<TypeArgument> unboundArgs = toTypeArgumentList(unboundObjectType.getTypeArguments());
+        List<TypeArgument> targetArgs = toList(targetType.getTypeArguments());
+        List<TypeArgument> unboundArgs = toList(unboundObjectType.getTypeArguments());
 
         if (targetArgs.size() != unboundArgs.size()) {
             return false;
@@ -4195,8 +4175,8 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
         if (!(unboundType instanceof ObjectType unboundObjectType)) {
             return false;
         }
-        List<TypeArgument> targetArgs = toTypeArgumentList(targetType.getTypeArguments());
-        List<TypeArgument> unboundArgs = toTypeArgumentList(unboundObjectType.getTypeArguments());
+        List<TypeArgument> targetArgs = toList(targetType.getTypeArguments());
+        List<TypeArgument> unboundArgs = toList(unboundObjectType.getTypeArguments());
         if (targetArgs.size() != unboundArgs.size()) {
             return false;
         }
@@ -4225,9 +4205,9 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
         if (unboundTypeArguments == null) {
             return false;
         }
-        List<TypeArgument> boundArgs = toTypeArgumentList(ta1);
-        List<TypeArgument> expressionArgs = toTypeArgumentList(ta2);
-        List<TypeArgument> unboundArgs = toTypeArgumentList(unboundTypeArguments);
+        List<TypeArgument> boundArgs = toList(ta1);
+        List<TypeArgument> expressionArgs = toList(ta2);
+        List<TypeArgument> unboundArgs = toList(unboundTypeArguments);
         if (boundArgs.size() != expressionArgs.size() || boundArgs.size() != unboundArgs.size()) {
             return false;
         }
@@ -4359,25 +4339,9 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
     /** The type variables of the class of the receiver which the receiver gives a wildcard of the kind. */
     private static Set<String> typeVariablesGivenAWildcard(ObjectType receiverType, TypeTypes receiverTypes, Predicate<TypeArgument> kind) {
         List<String> names = identifiersOf(receiverTypes.getTypeParameters());
-        List<TypeArgument> given = toTypeArgumentList(receiverType.getTypeArguments());
+        List<TypeArgument> given = toList(receiverType.getTypeArguments());
 
         return IntStream.range(0, Math.min(names.size(), given.size())).filter(i -> kind.test(given.get(i))).mapToObj(names::get).collect(Collectors.toSet());
-    }
-
-    private static boolean isWildcard(TypeArgument typeArgument) {
-        return typeArgument instanceof WildcardTypeArgument
-            || typeArgument instanceof WildcardExtendsTypeArgument
-            || typeArgument instanceof WildcardSuperTypeArgument;
-    }
-
-    private static List<TypeArgument> toTypeArgumentList(BaseTypeArgument baseTypeArgument) {
-        if (baseTypeArgument instanceof TypeArguments typeArguments) {
-            return typeArguments;
-        }
-        if (baseTypeArgument instanceof TypeArgument typeArgument) {
-            return Collections.singletonList(typeArgument);
-        }
-        return Collections.emptyList();
     }
 
     private boolean isCastToBeRemoved(Map<String, TypeArgument> typeBindings, Map<String, BaseType> localTypeBounds, Type type, CastExpression expression, boolean unique) {
@@ -4616,7 +4580,7 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
             cast.setType(castObjectType.createType((BaseTypeArgument)null));
         } else if (restoredArguments != null && restoredArguments.findTypeParametersInType().isEmpty()
                 && castTypeTypes != null && castTypeTypes.getTypeParameters() != null
-                && castTypeTypes.getTypeParameters().size() == toTypeArgumentList(restoredArguments).size()) {
+                && castTypeTypes.getTypeParameters().size() == toList(restoredArguments).size()) {
             cast.setType(castObjectType.createType(restoredArguments));
         }
     }
@@ -4720,9 +4684,9 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
             return false;
         }
 
-        List<TypeArgument> target = toTypeArgumentList(targetArguments);
-        List<TypeArgument> actual = toTypeArgumentList(expressionArguments);
-        List<TypeArgument> unbound = toTypeArgumentList(unboundObjectType.getTypeArguments());
+        List<TypeArgument> target = toList(targetArguments);
+        List<TypeArgument> actual = toList(expressionArguments);
+        List<TypeArgument> unbound = toList(unboundObjectType.getTypeArguments());
 
         if (target.size() != actual.size() || target.size() != unbound.size()) {
             return false;
@@ -5029,8 +4993,8 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
             return false;
         }
 
-        List<TypeArgument> targetArguments = toTypeArgumentList(target.getTypeArguments());
-        List<TypeArgument> seenArguments = toTypeArgumentList(seen.getTypeArguments());
+        List<TypeArgument> targetArguments = toList(target.getTypeArguments());
+        List<TypeArgument> seenArguments = toList(seen.getTypeArguments());
 
         return targetArguments.size() == seenArguments.size()
             && seenArguments.stream().allMatch(ObjectType.class::isInstance)
@@ -5038,7 +5002,7 @@ public class AddCastExpressionVisitor extends AbstractJavaSyntaxVisitor {
     }
 
     private static BaseTypeArgument wildcardsFor(ObjectType target) {
-        int size = toTypeArgumentList(target.getTypeArguments()).size();
+        int size = toList(target.getTypeArguments()).size();
 
         if (size == 1) {
             return WildcardTypeArgument.WILDCARD_TYPE_ARGUMENT;

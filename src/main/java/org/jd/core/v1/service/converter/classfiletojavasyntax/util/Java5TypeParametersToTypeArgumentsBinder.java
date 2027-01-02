@@ -90,6 +90,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiConsumer;
 import java.util.stream.StreamSupport;
 
 import static org.apache.bcel.Const.ACC_STATIC;
@@ -97,8 +98,11 @@ import static org.apache.bcel.Const.ACC_SYNTHETIC;
 import static org.jd.core.v1.model.javasyntax.type.ObjectType.TYPE_OBJECT;
 import static org.jd.core.v1.model.javasyntax.type.ObjectType.TYPE_STRING;
 import static org.jd.core.v1.model.javasyntax.type.ObjectType.TYPE_UNDEFINED_OBJECT;
+import static org.jd.core.v1.service.converter.classfiletojavasyntax.util.TypeArgumentUtils.boundOrSelf;
+import static org.jd.core.v1.service.converter.classfiletojavasyntax.util.TypeArgumentUtils.isWildcard;
+import static org.jd.core.v1.service.converter.classfiletojavasyntax.util.TypeArgumentUtils.toList;
 
-public final class Java5TypeParametersToTypeArgumentsBinder extends AbstractTypeParametersToTypeArgumentsBinder implements ExpressionVisitor {
+public final class Java5TypeParametersToTypeArgumentsBinder extends AbstractTypeParametersToTypeArgumentsBinder {
     private final RemoveNonWildcardTypeArgumentsVisitor removeNonWildcardTypeArgumentsVisitor = new RemoveNonWildcardTypeArgumentsVisitor();
 
     private final PopulateBindingsWithTypeParameterVisitor populateBindingsWithTypeParameterVisitor = new PopulateBindingsWithTypeParameterVisitor();
@@ -118,8 +122,6 @@ public final class Java5TypeParametersToTypeArgumentsBinder extends AbstractType
     private final Map<String, TypeArgument> contextualBindings;
     private final Map<String, BaseType> contextualTypeBounds;
 
-    /** The calls whose returned type a raw receiver erased */
-    private final Set<MethodInvocationExpression> erasedReturns = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<MethodInvocationExpression> chainBoundFirst = Collections.newSetFromMap(new IdentityHashMap<>());
     private boolean parametersFirst;
     private final boolean omitNonWildcardTypeArguments;
@@ -292,23 +294,20 @@ public final class Java5TypeParametersToTypeArgumentsBinder extends AbstractType
 
     private void bindParameters(BaseType parameterTypes, BaseExpression parameters) {
         if (parameterTypes != null) {
-            if (parameterTypes.isList() && parameters.isList()) {
-                Iterator<Type> parameterTypesIterator = parameterTypes.iterator();
-                Iterator<Expression> parametersIterator = parameters.iterator();
-
-                Expression parameter;
-                while (parametersIterator.hasNext() && parameterTypesIterator.hasNext()) {
-                    parameter = parametersIterator.next();
-                    this.type = expectedTypeInScope(parameterTypesIterator.next());
-                    parameter.accept(this);
-                    parameter.accept(removeNonWildcardTypeArgumentsVisitor);
-                }
-            } else {
-                Expression parameter = parameters.getFirst();
-                this.type = expectedTypeInScope(parameterTypes.getFirst());
+            forEachArgument(parameterTypes, parameters, (parameterType, parameter) -> {
+                this.type = expectedTypeInScope(parameterType);
                 parameter.accept(this);
                 parameter.accept(removeNonWildcardTypeArgumentsVisitor);
-            }
+            });
+        }
+    }
+
+    private static void forEachArgument(BaseType parameterTypes, BaseExpression parameters, BiConsumer<Type, Expression> action) {
+        Iterator<Type> types = parameterTypes.iterator();
+        Iterator<Expression> arguments = parameters.iterator();
+
+        while (arguments.hasNext() && types.hasNext()) {
+            action.accept(types.next(), arguments.next());
         }
     }
 
@@ -361,7 +360,7 @@ public final class Java5TypeParametersToTypeArgumentsBinder extends AbstractType
         }
         for (TypeParameter typeParameter : methodTypeParameters) {
             if (typeParameter instanceof TypeParameterWithTypeBounds withBounds && withBounds.getTypeBounds().getFirst() instanceof ObjectType firstBound
-                    && !TYPE_OBJECT.equals(firstBound) && boundType(bindings.get(typeParameter.getIdentifier())) instanceof Type bound
+                    && !TYPE_OBJECT.equals(firstBound) && boundOrSelf(bindings.get(typeParameter.getIdentifier())) instanceof Type bound
                     && !withinBounds(bound, withBounds.getTypeBounds())) {
                 bindings.put(typeParameter.getIdentifier(), firstBound.createType(null));
             }
@@ -381,16 +380,6 @@ public final class Java5TypeParametersToTypeArgumentsBinder extends AbstractType
             }
         }
         return false;
-    }
-
-    private static TypeArgument boundType(TypeArgument typeArgument) {
-        if (typeArgument instanceof WildcardSuperTypeArgument wildcardSuper) {
-            return wildcardSuper.type();
-        }
-        if (typeArgument instanceof WildcardExtendsTypeArgument wildcardExtends) {
-            return wildcardExtends.type();
-        }
-        return typeArgument;
     }
 
     private boolean withinBounds(Type type, BaseType bounds) {
@@ -471,16 +460,7 @@ public final class Java5TypeParametersToTypeArgumentsBinder extends AbstractType
         bindMethodTypeVariablesOutsideTheirBoundsToTheirBounds(bindings, methodTypeParameters);
 
         if (parameterTypes != null) {
-            if (parameterTypes.isList() && parameters.isList()) {
-                Iterator<Type> parameterTypesIterator = parameterTypes.iterator();
-                Iterator<Expression> parametersIterator = parameters.iterator();
-
-                while (parametersIterator.hasNext()) {
-                    populateBindingsWithTypeArgument(bindings, typeBounds, parameterTypesIterator.next(), parametersIterator.next());
-                }
-            } else {
-                populateBindingsWithTypeArgument(bindings, typeBounds, parameterTypes.getFirst(), parameters.getFirst());
-            }
+            forEachArgument(parameterTypes, parameters, (parameterType, parameter) -> populateBindingsWithTypeArgument(bindings, typeBounds, parameterType, parameter));
         }
 
         if (Utils.isSingleton(exceptionTypes) && Utils.isSingleton(mieExceptionTypes)) {
@@ -526,28 +506,17 @@ public final class Java5TypeParametersToTypeArgumentsBinder extends AbstractType
 
     private TypeArgument searchTypeFromParameters(GenericType genericType, BaseType parameterTypes, BaseExpression parameters) {
         if (parameterTypes != null) {
-            if (parameterTypes.isList() && parameters.isList()) {
-                Iterator<Type> parameterTypesIterator = parameterTypes.iterator();
-                Iterator<Expression> parametersIterator = parameters.iterator();
+            Iterator<Type> types = parameterTypes.iterator();
+            Iterator<Expression> arguments = parameters.iterator();
 
-                Expression parameter;
-                while (parametersIterator.hasNext() && parameterTypesIterator.hasNext()) {
-                    parameter = parametersIterator.next();
-                    Type parameterType = parameterTypesIterator.next();
-                    Set<String> parametersInType = parameterType.findTypeParametersInType();
-                    if (parametersInType.contains(genericType.getName()) && parameter.getType() instanceof ObjectType) {
-                        TypeArgument typeFound = searchTypeFromParameter(genericType, parameter.getType(), parameterType, parametersInType);
-                        if (typeFound != null) {
-                            return typeFound;
-                        }
-                    }
-                }
-            } else {
-                Expression parameter = parameters.getFirst();
-                Type parameterType = parameterTypes.getFirst();
+            while (arguments.hasNext() && types.hasNext()) {
+                Type argumentType = arguments.next().getType();
+                Type parameterType = types.next();
                 Set<String> parametersInType = parameterType.findTypeParametersInType();
-                if (parametersInType.contains(genericType.getName()) && parameter.getType() instanceof ObjectType) {
-                    TypeArgument typeFound = searchTypeFromParameter(genericType, parameter.getType(), parameterType, parametersInType);
+
+                if (parametersInType.contains(genericType.getName()) && argumentType instanceof ObjectType) {
+                    TypeArgument typeFound = searchTypeFromParameter(genericType, argumentType, parameterType, parametersInType);
+
                     if (typeFound != null) {
                         return typeFound;
                     }
@@ -728,7 +697,7 @@ public final class Java5TypeParametersToTypeArgumentsBinder extends AbstractType
     }
 
     /** The type variables of the parameter type which face a wildcard of the argument type, at any depth of the type arguments */
-    private static void addTypeVariablesFacingWildcards(Type parameterType, Type argumentType, Set<String> captured) {
+    private static void addTypeVariablesFacingWildcards(TypeArgument parameterType, TypeArgument argumentType, Set<String> captured) {
         if (!(parameterType instanceof ObjectType parameterObjectType) || !(argumentType instanceof ObjectType argumentObjectType)
                 || parameterObjectType.getDimension() != 0 || argumentObjectType.getDimension() != 0
                 || parameterObjectType.getTypeArguments() == null || argumentObjectType.getTypeArguments() == null) {
@@ -745,28 +714,9 @@ public final class Java5TypeParametersToTypeArgumentsBinder extends AbstractType
             if (parameterArgument instanceof GenericType genericType && genericType.getDimension() == 0 && isWildcard(argumentArgument)) {
                 captured.add(genericType.getName());
             } else {
-                addTypeVariablesFacingWildcards(withoutWildcard(parameterArgument), withoutWildcard(argumentArgument), captured);
+                addTypeVariablesFacingWildcards(boundOrSelf(parameterArgument), boundOrSelf(argumentArgument), captured);
             }
         }
-    }
-
-    private static Type withoutWildcard(TypeArgument typeArgument) {
-        if (typeArgument instanceof WildcardExtendsTypeArgument extendsArgument) {
-            return extendsArgument.type();
-        }
-        if (typeArgument instanceof WildcardSuperTypeArgument superArgument) {
-            return superArgument.type();
-        }
-        return typeArgument instanceof Type type ? type : null;
-    }
-
-    private static List<TypeArgument> toList(BaseTypeArgument typeArguments) {
-        return typeArguments.isTypeArgumentList() ? typeArguments.getTypeArgumentList() : Collections.singletonList((TypeArgument) typeArguments);
-    }
-
-    private static boolean isWildcard(TypeArgument typeArgument) {
-        return typeArgument instanceof WildcardExtendsTypeArgument || typeArgument instanceof WildcardSuperTypeArgument
-                || typeArgument == WildcardTypeArgument.WILDCARD_TYPE_ARGUMENT;
     }
 
     /**
@@ -780,6 +730,10 @@ public final class Java5TypeParametersToTypeArgumentsBinder extends AbstractType
             return false;
         }
         return returnedType instanceof GenericType || returnedType instanceof ObjectType returnedObjectType && returnedObjectType.getTypeArguments() != null;
+    }
+
+    private static boolean isErasedByRawReceiver(Expression expression) {
+        return expression instanceof ClassFileMethodInvocationExpression call && call.isErasedByRawReceiver();
     }
 
     /** @return the type which the descriptor of the call returns: the erasure of the type which the method declares */
@@ -840,7 +794,7 @@ public final class Java5TypeParametersToTypeArgumentsBinder extends AbstractType
     /** @return true for the expressions whose raw type is the one the code declares (a variable, a method which returns a raw type) */
     private boolean isRawReceiver(Expression receiver) {
         if (receiver instanceof ClassFileMethodInvocationExpression invocation) {
-            if (erasedReturns.contains(invocation)) {
+            if (invocation.isErasedByRawReceiver()) {
                 // (a raw receiver erased what this call returns: the type which the call is declared with has type arguments, the one it has has none)
                 return true;
             }
@@ -1150,8 +1104,7 @@ public final class Java5TypeParametersToTypeArgumentsBinder extends AbstractType
                     mie.setUnboundType(unboundReturnedType);
                     mie.setType(bindReturnedType(bindings, unboundReturnedType, parameterTypesBeforeBinding, parameters));
                     // (a receiver which was bound after its type was read, and which a raw receiver erased, has no type arguments any more)
-                    if (isReturnErasedByRawReceiver(exp, erasedReturns.contains(exp) ? exp.getType() : expressionType, typeParameters, unboundReturnedType)) {
-                        erasedReturns.add(mie);
+                    if (isReturnErasedByRawReceiver(exp, isErasedByRawReceiver(exp) ? exp.getType() : expressionType, typeParameters, unboundReturnedType)) {
                         mie.setErasedByRawReceiver(true);
                         mie.setType(erasedReturnType(mie));
                     }
@@ -1512,77 +1465,6 @@ public final class Java5TypeParametersToTypeArgumentsBinder extends AbstractType
         type = t;
         expression.getRightExpression().accept(this);
     }
-
-    @Override
-    public void visit(SwitchExpression expression) {}
-    @Override
-    public void visit(SwitchExpression.DefaultLabel defaultLabel) {}
-    @Override
-    public void visit(SwitchExpression.ExpressionLabel expressionLabel) {}
-    @Override
-    public void visit(SwitchExpression.RuleExpression ruleExpression) {}
-    @Override
-    public void visit(SwitchExpression.RuleStatement ruleStatement) {}
-    @Override
-    public void visit(ArrayExpression expression) {}
-    @Override
-    public void visit(BooleanExpression expression) {}
-    @Override
-    public void visit(ConstructorInvocationExpression expression) {}
-    @Override
-    public void visit(ConstructorReferenceExpression expression) {}
-    @Override
-    public void visit(DoubleConstantExpression expression) {}
-    @Override
-    public void visit(EnumConstantReferenceExpression expression) {}
-    @Override
-    public void visit(Expressions expression) {}
-    @Override
-    public void visit(FieldReferenceExpression expression) {}
-    @Override
-    public void visit(FloatConstantExpression expression) {}
-    @Override
-    public void visit(IntegerConstantExpression expression) {}
-    @Override
-    public void visit(InstanceOfExpression expression) {}
-    @Override
-    public void visit(LambdaIdentifiersExpression expression) {}
-    @Override
-    public void visit(LengthExpression expression) {}
-    @Override
-    public void visit(LongConstantExpression expression) {}
-    @Override
-    public void visit(MethodReferenceExpression expression) {}
-    @Override
-    public void visit(NewArray expression) {}
-    @Override
-    public void visit(NewInitializedArray expression) {}
-    @Override
-    public void visit(NoExpression expression) {}
-    @Override
-    public void visit(NullExpression expression) {}
-    @Override
-    public void visit(ObjectTypeReferenceExpression expression) {}
-    @Override
-    public void visit(ParenthesesExpression expression) {}
-    @Override
-    public void visit(PatternLabel patternLabel) {}
-    @Override
-    public void visit(PostOperatorExpression expression) {}
-    @Override
-    public void visit(PreOperatorExpression expression) {}
-    @Override
-    public void visit(QualifiedSuperExpression expression) {}
-    @Override
-    public void visit(StringConstantExpression expression) {}
-    @Override
-    public void visit(SuperConstructorInvocationExpression expression) {}
-    @Override
-    public void visit(SuperExpression expression) {}
-    @Override
-    public void visit(ThisExpression expression) {}
-    @Override
-    public void visit(TypeReferenceDotClassExpression expression) {}
 
     /** @return true if the type arguments name the type of an anonymous class, which the source cannot write: the call is left to infer it */
     private static boolean namesAnAnonymousClass(BaseTypeArgument typeArguments) {

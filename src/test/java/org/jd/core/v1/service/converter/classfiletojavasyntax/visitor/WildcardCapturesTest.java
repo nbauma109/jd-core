@@ -64,6 +64,8 @@ public class WildcardCapturesTest {
         void put(K key) {}
     }
 
+    // Only the signature of the method is read
+    @SuppressWarnings("java:S1186")
     static class Plain {
         void put(Object value) {}
     }

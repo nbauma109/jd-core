@@ -10,6 +10,7 @@ package org.jd.core.v1;
 import org.jd.core.v1.compiler.CompilerUtil;
 import org.jd.core.v1.compiler.InMemoryClassLoader;
 import org.jd.core.v1.compiler.InMemoryJavaSourceFileObject;
+import org.jd.core.v1.api.loader.Loader;
 import org.jd.core.v1.loader.ClassPathLoader;
 import org.jd.core.v1.model.javasyntax.declaration.ArrayVariableInitializer;
 import org.jd.core.v1.model.javasyntax.declaration.ExpressionVariableInitializer;
@@ -24,6 +25,7 @@ import org.jd.core.v1.service.converter.classfiletojavasyntax.util.TypeMaker;
 import org.jd.core.v1.service.converter.classfiletojavasyntax.visitor.AddCastExpressionVisitor;
 import org.junit.Test;
 
+import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.util.List;
 
@@ -312,26 +314,36 @@ public class ArraySimplificationTest extends AbstractJdTest {
         keep.invoke(visitor, ne, PrimitiveType.TYPE_INT);
         assertTrue(ne.isVarArgs());
 
-        Method hasOther = AddCastExpressionVisitor.class.getDeclaredMethod(
+        // The overload checks live in a package-private class of the visitors
+        String visitors = AddCastExpressionVisitor.class.getPackageName();
+        Class<?> classFilesType = Class.forName(visitors + ".ClassFiles");
+        Class<?> overloadsType = Class.forName(visitors + ".VarArgsOverloads");
+        Constructor<?> classFiles = classFilesType.getDeclaredConstructor(Loader.class);
+        classFiles.setAccessible(true);
+        Constructor<?> constructor = overloadsType.getDeclaredConstructor(TypeMaker.class, classFilesType);
+        constructor.setAccessible(true);
+        Object overloads = constructor.newInstance(typeMaker, classFiles.newInstance((Object) null));
+
+        Method hasOther = overloadsType.getDeclaredMethod(
                 "hasOtherVarArgsConstructorOverload", String.class, String.class, List.class);
         hasOther.setAccessible(true);
-        assertFalse((Boolean) hasOther.invoke(visitor, "nonexistent/MissingClass", "()V", List.of()));
+        assertFalse((Boolean) hasOther.invoke(overloads, "nonexistent/MissingClass", "()V", List.of()));
 
-        Method takesVarArgs = AddCastExpressionVisitor.class.getDeclaredMethod(
+        Method takesVarArgs = overloadsType.getDeclaredMethod(
                 "takesVarArgs", org.apache.bcel.generic.Type[].class, List.class);
         takesVarArgs.setAccessible(true);
-        assertFalse((Boolean) takesVarArgs.invoke(visitor, new org.apache.bcel.generic.Type[0], List.of()));
-        assertFalse((Boolean) takesVarArgs.invoke(visitor, new org.apache.bcel.generic.Type[] {org.apache.bcel.generic.Type.INT}, List.of()));
+        assertFalse((Boolean) takesVarArgs.invoke(overloads, new org.apache.bcel.generic.Type[0], List.of()));
+        assertFalse((Boolean) takesVarArgs.invoke(overloads, new org.apache.bcel.generic.Type[] {org.apache.bcel.generic.Type.INT}, List.of()));
 
-        Method isArraySuper = AddCastExpressionVisitor.class.getDeclaredMethod("isArraySuperType", ObjectType.class);
+        Method isArraySuper = overloadsType.getDeclaredMethod("isArraySuperType", ObjectType.class);
         isArraySuper.setAccessible(true);
         assertFalse((Boolean) isArraySuper.invoke(null, ObjectType.TYPE_STRING));
 
-        Method isAmbiguous = AddCastExpressionVisitor.class.getDeclaredMethod(
+        Method isAmbiguous = overloadsType.getDeclaredMethod(
                 "isAmbiguousSingleVarArgElement", ArrayVariableInitializer.class, Type.class);
         isAmbiguous.setAccessible(true);
         ArrayVariableInitializer nullElem = new ArrayVariableInitializer(ObjectType.TYPE_OBJECT);
         nullElem.add(new ExpressionVariableInitializer((Expression) null));
-        assertTrue((Boolean) isAmbiguous.invoke(visitor, nullElem, ObjectType.TYPE_OBJECT.createType(1)));
+        assertTrue((Boolean) isAmbiguous.invoke(overloads, nullElem, ObjectType.TYPE_OBJECT.createType(1)));
     }
 }
